@@ -35,7 +35,9 @@ class DeviceNameManager {
     final currentNames = getDeviceNames();
     currentNames[deviceId] = name;
 
-    await _prefs.setString(_deviceNamesKey, jsonEncode(currentNames));
+    if (!await _prefs.setString(_deviceNamesKey, jsonEncode(currentNames))) {
+      throw StateError('Could not save the device name');
+    }
   }
 
   Future<void> removeDeviceName(String deviceId) async {

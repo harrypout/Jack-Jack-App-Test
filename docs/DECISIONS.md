@@ -7,7 +7,7 @@
 | Platforms | iOS/TestFlight first; preserve Android compatibility |
 | Live listening | Hide for this milestone; no new audio firmware transport in this round |
 | Alerts off | Stop phone banners, sound and vibration; continue recording history |
-| Alert timing | Retain firmware's two-minute alert window and the app's configurable repeat interval |
+| Alert timing | One notification per firmware event by default. Repeat sound alerts adds up to two reminders about 15 seconds apart. Time between events controls the gap between separate events. |
 | Low battery | One warning below 20% per low-battery episode |
 | History | Retain at most 30 days or the newest 1,000 entries, whichever limit is reached first |
 | Device naming | Jack Jack throughout the app, setup, notifications and help; display old stored names using current wording |
@@ -35,4 +35,10 @@ Assume locked-screen and normal background use are essential monitoring cases. T
 - **Physical release baseline:** identify the Jack Jack used for acceptance, its microphone and flashed image, then verify the actual TestFlight build. The local firmware folder contains mixed release artifacts, so filenames are insufficient. These are release checks, not reasons to delay independent app fixes.
 - **Test access:** a real iPhone and Jack Jack are needed for locked-screen/overnight/reconnection testing. A second Jack Jack is needed to sign off simultaneous-device behaviour. Android release acceptance remains deferred. Android build compatibility has a prepared CI job, but local compilation is unverified because this Mac has no Android SDK/JDK.
 
-This branch now includes the approved application amendments and an expanded 119-test suite plus a native iOS test. All 13 earlier failures pass. See ISSUE_STATUS.md for the 1–15 reconciliation and the remaining physical/build-baseline checks. Firmware is unchanged.
+This branch now includes the approved application amendments and an expanded 143-test Dart suite plus the existing native iOS test (last run 20 September). All 13 earlier failures pass. See ISSUE_STATUS.md for the 1–15 reconciliation and the remaining physical/build-baseline checks. Firmware is unchanged.
+
+## Repeat-alert request — 22 September 2026
+
+Harry requested a Settings toggle between repeated reminders and one sound alert.
+
+On 3 December, Harry requested one notification by default and an option for three total, about 15 seconds apart. The current firmware reports distinct sound events after its two-minute window ends. See [alert modes](ALERT_MODES.md) for the current behaviour.

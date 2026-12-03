@@ -1,224 +1,100 @@
-import 'package:jackjack/utils/device_display_name.dart';
-import 'package:jackjack/screens/pairing/pods/connected_device_tracker.dart';
-import 'package:jackjack/providers/connected_devices_provider.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:jackjack/providers/connected_status_provider.dart';
 import 'package:jackjack/providers/device_threshold_provider.dart';
 import 'package:jackjack/screens/pairing/pods/available_devices.dart';
 import 'package:jackjack/screens/pairing/widgets/rename_device_dialog.dart';
 import 'package:jackjack/services/device_name_manager.dart';
-import 'package:flutter/material.dart';
-import 'package:jackjack/utils/color_manager.dart';
+import 'package:jackjack/utils/device_display_name.dart';
 import 'package:jackjack/utils/theme_manager.dart';
 import 'package:jackjack/widgets/ble_bottom_sheet.dart';
-import 'package:jackjack/widgets/ble_filled_button.dart';
-import 'package:jackjack/widgets/ble_outlined_button.dart';
-import 'package:flutter_reactive_ble/flutter_reactive_ble.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_svg/svg.dart';
 
 class PairedInfoBottomSheet extends ConsumerWidget {
   final DiscoveredDevice device;
   const PairedInfoBottomSheet({super.key, required this.device});
 
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final threshold = ref.watch(deviceThresholdProvider(device.id));
-    final isConnected = ref
-        .watch(connectedDevicesTrackerProvider.notifier)
-        .isDeviceConnected(device.id);
-    final deviceNames = ref.watch(deviceNamesProvider);
-    final displayName = displayDeviceName(
-      deviceNames[device.id] ?? device.name,
-    );
-
-    return BLEBottomSheet(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      displayName,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 18,
-                        color: ColorManager.primaryText,
-                      ),
-                    ),
-                    Text(
-                      "View details of your connected device",
-                      style: TextStyle(
-                        fontWeight: FontWeight.w400,
-                        fontSize: 16,
-                        color: ColorManager.secondaryText,
-                      ),
-                    ),
-                  ],
-                ),
+  Future<void> _forget(BuildContext context, WidgetRef ref, String name) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: Text('Forget $name?'),
+            content: const Text(
+              'Jack Jack will stop reconnecting to this device. You can pair it again later.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Keep device'),
               ),
-              IconButton(
-                onPressed: () {
-                  BLEBottomSheet.openSheet(
-                    context,
-                    RenameDeviceDialog(device: device),
-                    isScrollControlled: true,
-                  );
-                },
-                icon: SvgPicture.asset(
-                  "assets/svgs/rename.svg",
-                  colorFilter: ColorFilter.mode(
-                    ColorManager.accent,
-                    BlendMode.srcIn,
-                  ),
-                ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Forget'),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          Container(
-            width: double.maxFinite,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            clipBehavior: Clip.antiAlias,
-            decoration: ShapeDecoration(
-              color: ColorManager.greyContainerBackground,
-              shape: RoundedRectangleBorder(
-                side: BorderSide(width: 1, color: ColorManager.containerBorder),
-                borderRadius: ThemeManager.brLg,
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        "Device Name",
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                          color: ColorManager.secondaryText,
-                        ),
-                      ),
-                      Text(
-                        displayName,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w400,
-                          fontSize: 14,
-                          color: ColorManager.tertiaryText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  height: 1,
-                  width: MediaQuery.of(context).size.width * 0.8,
-                  color: ColorManager.containerBorder,
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        "Status",
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                          color: ColorManager.secondaryText,
-                        ),
-                      ),
-                      Text(
-                        isConnected ? "Connected" : "Disconnected",
-                        style: TextStyle(
-                          fontWeight: FontWeight.w400,
-                          fontSize: 14,
-                          color: ColorManager.tertiaryText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  height: 1,
-                  width: MediaQuery.of(context).size.width * 0.8,
-                  color: ColorManager.containerBorder,
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        "Sound Threshold",
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                          color: ColorManager.secondaryText,
-                        ),
-                      ),
-                      Text(
-                        threshold != null ? "$threshold dB" : "Not Available",
-                        style: TextStyle(
-                          fontWeight: FontWeight.w400,
-                          fontSize: 14,
-                          color: ColorManager.tertiaryText,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref.read(deviceManagerProvider.notifier).forgetDevice(device.id);
+      if (context.mounted) Navigator.pop(context);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not forget the device. Try again.'),
           ),
-          const SizedBox(height: 24),
-          SizedBox(
-            height: 50,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              spacing: 16,
-              children: [
-                Expanded(
-                  child: BLEOutlinedButton(
-                    data: "Cancel",
-                    onPressed: () {
-                      if (context.mounted) Navigator.pop(context);
-                    },
-                    maxButton: true,
-                  ),
-                ),
-                Expanded(
-                  child: BLEFilledButton(
-                    data: "Forget Device",
-                    // Destructive action — no recommended-CTA glow.
-                    glow: false,
-                    onPressed: () async {
-                      // Drop it from the device registry too, so the home
-                      // screen's device list stops showing it (the selected-
-                      // device provider re-selects automatically).
-                      await ref
-                          .read(connectedDevicesProvider.notifier)
-                          .removeDevice(device.id);
+        );
+      }
+    }
+  }
 
-                      ref
-                          .read(deviceManagerProvider.notifier)
-                          .updateDeviceStreams();
-                      if (context.mounted) Navigator.pop(context);
-                    },
-                    maxButton: true,
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final threshold = ref.watch(deviceThresholdProvider(device.id));
+    final connected = ref.watch(connectedStatusProvider(device.id));
+    final names = ref.watch(deviceNamesProvider);
+    final name = displayDeviceName(names[device.id] ?? device.name);
+
+    return BLEBottomSheet(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 8,
+          children: [
+            Text(name, style: ThemeManager.displaySub),
+            Text(connected ? 'Connected' : 'Disconnected'),
+            if (threshold != null) Text('Sound threshold: $threshold dB'),
+            const Text(
+              'Battery percentage is an estimate. Charging and battery presence are unavailable.',
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton.icon(
+                  onPressed:
+                      () => BLEBottomSheet.openSheet(
+                        context,
+                        RenameDeviceDialog(device: device),
+                        isScrollControlled: true,
+                      ),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Rename'),
+                ),
+                TextButton.icon(
+                  onPressed: () => _forget(context, ref, name),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
                   ),
+                  icon: const Icon(Icons.link_off),
+                  label: const Text('Forget device'),
                 ),
               ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

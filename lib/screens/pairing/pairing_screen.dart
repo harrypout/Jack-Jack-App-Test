@@ -21,16 +21,10 @@ class PairingScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bleDevices = ref.watch(deviceManagerProvider);
     final bleStatus = ref.watch(bleStatusNotifierProvider);
-    final btOff = bleStatus != BleStatus.ready;
-
-    debugPrint("Available devices: ${bleDevices.available.length}");
-    for (var device in bleDevices.available) {
-      debugPrint(" - ${device.name} (${device.id})");
-    }
-    debugPrint("Paired devices: ${bleDevices.paired.length}");
-    for (var device in bleDevices.paired) {
-      debugPrint(" - ${device.name} (${device.id})");
-    }
+    final bluetoothGranted = ref.watch(
+      appInitializerProvider.select((access) => access.valueOrNull == true),
+    );
+    final canScan = bluetoothGranted && bleStatus == BleStatus.ready;
 
     return Scaffold(
       body: BLEBackground(
@@ -49,22 +43,22 @@ class PairingScreen extends ConsumerWidget {
                       Text("Connect Device", style: ThemeManager.displayTitle),
                       TextButton(
                         onPressed:
-                            btOff
-                                ? null
-                                : () {
+                            canScan
+                                ? () {
                                   ref
                                       .read(deviceManagerProvider.notifier)
                                       .refreshScan();
-                                },
+                                }
+                                : null,
                         child: Text(
                           "Refresh",
                           style: TextStyle(
                             fontWeight: FontWeight.w700,
                             fontSize: 13,
                             color:
-                                btOff
-                                    ? ColorManager.tertiaryText
-                                    : ColorManager.accent,
+                                canScan
+                                    ? ColorManager.accent
+                                    : ColorManager.tertiaryText,
                           ),
                         ),
                       ),
@@ -76,14 +70,15 @@ class PairingScreen extends ConsumerWidget {
                     padding: EdgeInsets.symmetric(vertical: 20),
                     child: Column(
                       children: [
-                        Text(
-                          btOff ? 'Bluetooth unavailable' : 'Nearby devices',
-                          style: ThemeManager.displaySub,
-                        ),
-                        if (btOff) ...[
+                        Text('Nearby devices', style: ThemeManager.displaySub),
+                        if (canScan &&
+                            (bleDevices.scanFailed ||
+                                bleDevices.available.isEmpty)) ...[
                           const SizedBox(height: 4),
                           Text(
-                            'Check the connection status above to start scanning',
+                            bleDevices.scanFailed
+                                ? 'Bluetooth scanning was interrupted. Jack Jack will retry.'
+                                : 'Looking for new Jack Jacks. Check that your device is powered on and in pairing mode.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 14,
@@ -95,61 +90,57 @@ class PairingScreen extends ConsumerWidget {
                     ),
                   ),
 
-                  if (!btOff) ...[
-                    // Paired Devices Section
-                    if (bleDevices.paired.isNotEmpty)
-                      DeviceSection(
-                        title: "Paired Devices",
-                        children: [
-                          ListView.builder(
-                            physics: const NeverScrollableScrollPhysics(),
-                            shrinkWrap: true,
-                            itemCount: bleDevices.paired.length,
-                            itemBuilder: (context, index) {
-                              final device = bleDevices.paired[index];
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: BluetoothDeviceWidget(
-                                  device: device,
-                                  isPaired: true,
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
+                  if (bleDevices.paired.isNotEmpty)
+                    DeviceSection(
+                      title: "Paired Devices",
+                      children: [
+                        ListView.builder(
+                          physics: const NeverScrollableScrollPhysics(),
+                          shrinkWrap: true,
+                          itemCount: bleDevices.paired.length,
+                          itemBuilder: (context, index) {
+                            final device = bleDevices.paired[index];
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: BluetoothDeviceWidget(
+                                device: device,
+                                isPaired: true,
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
 
-                    // Available Devices Section
-                    if (bleDevices.available.isNotEmpty)
-                      DeviceSection(
-                        title: "Available Devices",
-                        children: [
-                          ListView.builder(
-                            physics: const NeverScrollableScrollPhysics(),
-                            shrinkWrap: true,
-                            itemCount: bleDevices.available.length,
-                            itemBuilder: (context, index) {
-                              final device = bleDevices.available[index];
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 8),
-                                child: BluetoothDeviceWidget(
-                                  device: device,
-                                  isPaired: false,
-                                  onConnect: (device) async {
-                                    await ref
-                                        .read(connectedDevicesProvider.notifier)
-                                        .connect(device);
-                                    ref
-                                        .read(deviceManagerProvider.notifier)
-                                        .updateDeviceStreams();
-                                  },
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                  ],
+                  if (canScan && bleDevices.available.isNotEmpty)
+                    DeviceSection(
+                      title: "Available Devices",
+                      children: [
+                        ListView.builder(
+                          physics: const NeverScrollableScrollPhysics(),
+                          shrinkWrap: true,
+                          itemCount: bleDevices.available.length,
+                          itemBuilder: (context, index) {
+                            final device = bleDevices.available[index];
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: BluetoothDeviceWidget(
+                                device: device,
+                                isPaired: false,
+                                onConnect: (device) async {
+                                  await ref
+                                      .read(connectedDevicesProvider.notifier)
+                                      .connect(device);
+                                  ref
+                                      .read(deviceManagerProvider.notifier)
+                                      .updateDeviceStreams();
+                                },
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   SizedBox(height: 40),
                 ],
               ),

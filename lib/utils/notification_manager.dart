@@ -1,7 +1,8 @@
-import 'package:jackjack/utils/device_display_name.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:jackjack/services/alert_settings.dart';
+import 'package:jackjack/utils/device_display_name.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../main.dart' as app;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -77,183 +78,96 @@ class NotificationManager {
     await initializePlugin();
   }
 
-  AndroidNotificationDetails _buildAndroidDetails({
-    required bool enableVibration,
-    required bool playSound,
-    String? soundName,
-  }) {
-    final soundSuffix = playSound ? '_${soundName ?? "default"}' : '';
-    final vibrationSuffix = enableVibration ? '_vibration' : '';
-    final channelId = 'alerts_channel$soundSuffix$vibrationSuffix';
-    final channelName =
-        'Alerts with ${playSound ? (soundName ?? "Default") : "No Sound"}'
-        ' and ${enableVibration ? "Vibration" : "No Vibration"}';
-
-    return AndroidNotificationDetails(
-      channelId,
-      channelName,
-      channelDescription: 'Alerts when sound level exceeds threshold',
-      importance: Importance.high,
-      priority: Priority.high,
-      enableVibration: enableVibration,
-      playSound: playSound,
-      sound:
-          playSound && soundName != null
-              ? RawResourceAndroidNotificationSound(soundName)
-              : null,
-    );
-  }
-
-  Future<void> showNotification({
+  Future<void> _showDeviceAlert(
+    AlertKind kind, {
+    required String deviceId,
     required String title,
     required String body,
-    required bool vibration,
-    required bool sound,
-    String? soundName,
-    String? soundFile,
+    SharedPreferences? preferences,
   }) async {
+    final prefs = preferences ?? app.prefs;
+    if (!AlertSettings(prefs).canNotify(kind, deviceId)) return;
+    final sound = prefs.getBool('${deviceId}s') ?? true;
+    final vibration = prefs.getBool('${deviceId}v') ?? true;
     if (!_initialized) await initializePlugin();
 
-    DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
-      presentAlert: true,
-      presentBadge: true,
-      presentSound: sound,
-      sound: sound && soundFile != null ? soundFile : null,
-    );
-
-    NotificationDetails platformDetails = NotificationDetails(
-      android: _buildAndroidDetails(
+    // Android keeps channel behaviour after creation. Use a separate channel
+    // for each alert and each combination of the saved per-device settings.
+    final soundMode = sound ? 'sound' : 'silent';
+    final vibrationMode = vibration ? 'vibrate' : 'no_vibration';
+    final channelId = 'jackjack_${kind.id}_${soundMode}_$vibrationMode';
+    final details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        channelId,
+        kind.label,
+        importance: Importance.high,
+        priority: Priority.high,
         enableVibration: vibration,
         playSound: sound,
-        soundName: soundName,
+        sound:
+            sound ? RawResourceAndroidNotificationSound(kind.soundName) : null,
       ),
-      iOS: iosDetails,
+      iOS: DarwinNotificationDetails(
+        presentAlert: true,
+        presentBadge: true,
+        presentSound: sound,
+        sound: sound ? '${kind.soundName}.wav' : null,
+      ),
     );
-
     await _notificationsPlugin.show(
       _allocateNotificationId(),
       title,
       body,
-      platformDetails,
+      details,
     );
-  }
-
-  // Maps display name to (filename_without_ext, extension)
-  static const Map<String, (String, String)> _soundMap = {
-    "Level Up": ("level_up", "mp3"),
-    "Ping": ("ping", "mp3"),
-    "Stomachache": ("stomachache_disconnected", "wav"),
-    "Itemize": ("itemize", "wav"),
-    "Missile Alert": ("missile_alert", "wav"),
-  };
-
-  /// Returns the filename without extension (for Android raw resources)
-  String? _soundNameFromKey(String key) => _soundMap[key]?.$1;
-
-  /// Returns the full filename with extension (for iOS)
-  String? _soundFileFromKey(String key) {
-    final entry = _soundMap[key];
-    if (entry == null) return null;
-    return '${entry.$1}.${entry.$2}';
   }
 
   Future<void> showThresholdAlert({
     required String deviceId,
     required String deviceName,
-    required int threshold,
     SharedPreferences? preferences,
-  }) async {
-    final prefs = preferences ?? app.prefs;
-    final hasSound = prefs.getBool("${deviceId}s") ?? true;
-    final hasVibration = prefs.getBool("${deviceId}v") ?? true;
-    if (!hasSound && !hasVibration) return;
-    final soundKey = prefs.getString("thresholdSound") ?? "Default";
-    final soundName =
-        soundKey == "Default" ? null : _soundNameFromKey(soundKey);
-    final soundFile =
-        soundKey == "Default" ? null : _soundFileFromKey(soundKey);
-    debugPrint(
-      "Threshold Alert:: Sound: $hasSound, Vibration: $hasVibration, Device ID: $deviceId, SoundName: $soundName",
-    );
-    await showNotification(
-      title: 'Sound Alert',
-      body: 'Sound level exceeded on ${displayDeviceName(deviceName)}',
-      vibration: hasVibration,
-      sound: hasSound,
-      soundName: soundName,
-      soundFile: soundFile,
-    );
-  }
+  }) => _showDeviceAlert(
+    AlertKind.soundThreshold,
+    deviceId: deviceId,
+    title: 'Sound Alert',
+    body: 'Sound level exceeded on ${displayDeviceName(deviceName)}',
+    preferences: preferences,
+  );
 
   Future<void> showDisconnectionAlert({
     required String deviceId,
     required String deviceName,
     SharedPreferences? preferences,
-  }) async {
-    final prefs = preferences ?? app.prefs;
-    final hasSound = prefs.getBool("${deviceId}s") ?? true;
-    final hasVibration = prefs.getBool("${deviceId}v") ?? true;
-    if (!hasSound && !hasVibration) return;
-    final soundKey = prefs.getString("disconnectSound") ?? "Default";
-    final soundName =
-        soundKey == "Default" ? null : _soundNameFromKey(soundKey);
-    final soundFile =
-        soundKey == "Default" ? null : _soundFileFromKey(soundKey);
-    debugPrint(
-      "Disconnection Alert:: Sound: $hasSound, Vibration: $hasVibration, Device ID: $deviceId, SoundName: $soundName",
-    );
-    await showNotification(
-      title: 'Device Alert',
-      body: '${displayDeviceName(deviceName)} was disconnected',
-      vibration: hasVibration,
-      sound: hasSound,
-      soundName: soundName,
-      soundFile: soundFile,
-    );
-  }
+  }) => _showDeviceAlert(
+    AlertKind.disconnected,
+    deviceId: deviceId,
+    title: 'Device Alert',
+    body: '${displayDeviceName(deviceName)} was disconnected',
+    preferences: preferences,
+  );
 
   Future<void> showConnectionAlert({
     required String deviceId,
     required String deviceName,
     SharedPreferences? preferences,
-  }) async {
-    final prefs = preferences ?? app.prefs;
-    final hasSound = prefs.getBool("${deviceId}s") ?? true;
-    final hasVibration = prefs.getBool("${deviceId}v") ?? true;
-    if (!hasSound && !hasVibration) return;
-    final soundKey = prefs.getString("connectSound") ?? "Default";
-    final soundName =
-        soundKey == "Default" ? null : _soundNameFromKey(soundKey);
-    final soundFile =
-        soundKey == "Default" ? null : _soundFileFromKey(soundKey);
-    debugPrint(
-      "Connection Alert:: Sound: $hasSound, Vibration: $hasVibration, Device ID: $deviceId, SoundName: $soundName",
-    );
-    await showNotification(
-      title: 'Device Alert',
-      body: '${displayDeviceName(deviceName)} was connected',
-      vibration: hasVibration,
-      sound: hasSound,
-      soundName: soundName,
-      soundFile: soundFile,
-    );
-  }
+  }) => _showDeviceAlert(
+    AlertKind.connected,
+    deviceId: deviceId,
+    title: 'Device Alert',
+    body: '${displayDeviceName(deviceName)} was connected',
+    preferences: preferences,
+  );
 
   Future<void> showLowBatteryAlert({
     required String deviceId,
     required String deviceName,
     required int battery,
     SharedPreferences? preferences,
-  }) async {
-    final prefs = preferences ?? app.prefs;
-    final sound = prefs.getBool('${deviceId}s') ?? true;
-    final vibration = prefs.getBool('${deviceId}v') ?? true;
-    if (!sound && !vibration) return;
-    await showNotification(
-      title: 'Low Battery',
-      body: '${displayDeviceName(deviceName)} has $battery% battery remaining',
-      vibration: vibration,
-      sound: sound,
-    );
-  }
+  }) => _showDeviceAlert(
+    AlertKind.lowBattery,
+    deviceId: deviceId,
+    title: 'Low Battery',
+    body: '${displayDeviceName(deviceName)} reports about $battery% battery',
+    preferences: preferences,
+  );
 }

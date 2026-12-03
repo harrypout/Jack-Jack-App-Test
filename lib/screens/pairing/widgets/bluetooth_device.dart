@@ -10,7 +10,6 @@ import 'package:jackjack/utils/color_manager.dart';
 import 'package:jackjack/utils/status_colors.dart';
 import 'package:jackjack/utils/theme_manager.dart';
 import 'package:jackjack/widgets/ble_bottom_sheet.dart';
-import 'package:jackjack/widgets/ble_status_pill.dart';
 import 'package:jackjack/screens/pairing/widgets/device_info_bottom_sheet.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 
@@ -119,6 +118,7 @@ class BluetoothDeviceWidget extends ConsumerWidget {
                                 BLEBottomSheet.openSheet(
                                   context,
                                   PairedInfoBottomSheet(device: device),
+                                  isScrollControlled: true,
                                 );
                               },
                       style: TextButton.styleFrom(
@@ -127,7 +127,7 @@ class BluetoothDeviceWidget extends ConsumerWidget {
                         // info button's ~48px hit area.
                         minimumSize: const Size(48, 44),
                       ),
-                      child: const BLEStatusPill("Paired"),
+                      child: const Text('Manage'),
                     )
                     : TextButton(
                       onPressed:

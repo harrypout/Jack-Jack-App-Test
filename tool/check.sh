@@ -35,7 +35,10 @@ meter_sources=(
   lib/utils/status_colors.dart
   lib/providers/last_recorded_alert_provider.dart
   lib/screens/home/widgets/selected_device_widget.dart
+  lib/screens/pairing/pairing_screen.dart
+  lib/screens/pairing/pods/available_devices.dart
   lib/screens/settings
+  lib/screens/faq/faqs.dart
   lib/widgets/ble_bottom_bar.dart
   lib/widgets/ble_dropdown.dart
   lib/utils/notification_manager.dart

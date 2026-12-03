@@ -9,20 +9,23 @@ void main() {
   test(
     'JJ-06: one warning below 20%, rearmed at 25%, survives recreation',
     () async {
-      var recorder = AlertRecorder(app.prefs);
+      var recorder = AlertRecorder(app.prefs, now: () => harness.now);
       expect(await recorder.battery(deviceA, 'Nursery', 20), isNull);
       expect((await recorder.battery(deviceA, 'Nursery', 19))?.value, 19);
-      recorder = AlertRecorder(app.prefs);
+      recorder = AlertRecorder(app.prefs, now: () => harness.now);
       for (final level in [18, 21, 24, 19]) {
         expect(await recorder.battery(deviceA, 'Nursery', level), isNull);
       }
       expect(await recorder.battery(deviceA, 'Nursery', 25), isNull);
       expect(await recorder.battery(deviceA, 'Nursery', 19), isNotNull);
       expect(harness.shownNotifications, hasLength(2));
-      expect(NotificationHistory.read(app.prefs).map((event) => event.kind), [
-        'battery',
-        'battery',
-      ]);
+      expect(
+        NotificationHistory.read(
+          app.prefs,
+          now: harness.now,
+        ).map((event) => event.kind),
+        ['battery', 'battery'],
+      );
     },
   );
   test(
@@ -30,12 +33,15 @@ void main() {
     () async {
       await app.prefs.setBool('${deviceA}s', false);
       await app.prefs.setBool('${deviceA}v', false);
-      final recorder = AlertRecorder(app.prefs);
+      final recorder = AlertRecorder(app.prefs, now: () => harness.now);
       await recorder.battery(deviceA, 'Same name', 15);
       await recorder.battery(deviceB, 'Same name', 10);
       expect(harness.shownNotifications, hasLength(1));
       expect(
-        NotificationHistory.read(app.prefs).map((e) => e.deviceId).toSet(),
+        NotificationHistory.read(
+          app.prefs,
+          now: harness.now,
+        ).map((e) => e.deviceId).toSet(),
         {deviceA, deviceB},
       );
     },
@@ -43,7 +49,7 @@ void main() {
   test(
     'JJ-06: invalid battery packets do not trigger or rearm an episode',
     () async {
-      final recorder = AlertRecorder(app.prefs);
+      final recorder = AlertRecorder(app.prefs, now: () => harness.now);
       await recorder.battery(deviceA, 'Nursery', 19);
       for (final level in [-1, 101, 255]) {
         expect(await recorder.battery(deviceA, 'Nursery', level), isNull);
@@ -58,7 +64,10 @@ void main() {
       final recorder = AlertRecorder(app.prefs, now: () => harness.now);
       await recorder.sound(deviceA, 'Nursery', 1);
       expect(harness.shownNotifications, hasLength(1));
-      expect(NotificationHistory.read(app.prefs).single.deviceId, deviceA);
+      expect(
+        NotificationHistory.read(app.prefs, now: harness.now).single.deviceId,
+        deviceA,
+      );
       final reopened = AlertRecorder(app.prefs, now: () => harness.now);
       expect(await reopened.sound(deviceA, 'Nursery', 1), isNull);
       expect(harness.shownNotifications, hasLength(1));
@@ -72,7 +81,10 @@ void main() {
       await Future.wait(
         List.generate(10, (_) => recorder.sound(deviceA, 'Mic Sense', 1)),
       );
-      expect(NotificationHistory.read(app.prefs).single.device, 'Jack’s room');
+      expect(
+        NotificationHistory.read(app.prefs, now: harness.now).single.device,
+        'Jack’s room',
+      );
       expect(harness.shownNotifications, hasLength(1));
     },
   );
@@ -80,11 +92,11 @@ void main() {
     'JJ-03: forgotten devices are rejected by an independent service recorder',
     () async {
       await app.prefs.setBool('forgotten_$deviceA', true);
-      final recorder = AlertRecorder(app.prefs);
+      final recorder = AlertRecorder(app.prefs, now: () => harness.now);
       expect(await recorder.sound(deviceA, 'Nursery', 1), isNull);
       expect(await recorder.battery(deviceA, 'Nursery', 5), isNull);
       expect(harness.shownNotifications, isEmpty);
-      expect(NotificationHistory.read(app.prefs), isEmpty);
+      expect(NotificationHistory.read(app.prefs, now: harness.now), isEmpty);
     },
   );
   test('clock rollback does not silence a device indefinitely', () async {

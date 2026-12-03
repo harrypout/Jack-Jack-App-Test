@@ -22,6 +22,7 @@ class SelectedDeviceHomeWidget extends ConsumerWidget {
     );
     final deviceNames = ref.watch(deviceNamesProvider);
     final soundData = device?.getSoundLevel.data;
+    final battery = isConnected ? device?.getBattery.data : null;
     final deviceId = device?.device.id;
     final lastAlert =
         deviceId == null
@@ -48,15 +49,10 @@ class SelectedDeviceHomeWidget extends ConsumerWidget {
           spacing: 16,
           children: [
             IndicatorBox(
-              title: "Battery",
-              subtitle:
-                  device?.getBattery.data is int
-                      ? '${device!.getBattery.data}%'
-                      : 'Unknown',
+              title: 'Battery estimate',
+              subtitle: battery is int ? '$battery%' : 'Unknown',
               asset: "battery",
-              valueColor: batteryValueColor(
-                int.tryParse("${device?.getBattery.data}"),
-              ),
+              valueColor: batteryValueColor(battery is int ? battery : null),
             ),
             IndicatorBox(
               title: "Status",

@@ -6,8 +6,12 @@ import '../support/app_test_harness.dart';
 
 void main() {
   final harness = AppTestHarness()..install();
-  NotificationSF event(String id, {DateTime? time}) =>
-      NotificationSF(id: id, device: 'Nursery', value: 1, createdAt: time);
+  NotificationSF event(String id, {DateTime? time}) => NotificationSF(
+    id: id,
+    device: 'Nursery',
+    value: 1,
+    createdAt: time ?? harness.now,
+  );
 
   test('history starts empty on a new installation', () {
     expect(harness.history(harness.container()), isEmpty);
@@ -83,22 +87,25 @@ void main() {
     expect(app.prefs.getStringList('notifications'), hasLength(1000));
   });
   test(
-    'JJ-14: history older than 30 days is removed while recent events remain',
+    'JJ-14: history expires just after the 30-day boundary on add and reload',
     () async {
-      final now = DateTime.now();
+      final cutoff = harness.now.subtract(const Duration(days: 30));
       await app.prefs.setStringList('notifications', [
         event(
           'expired',
-          time: now.subtract(const Duration(days: 35)),
+          time: cutoff.subtract(const Duration(microseconds: 1)),
         ).toString(),
-        event('recent', time: now.subtract(const Duration(days: 1))).toString(),
+        event('at cutoff', time: cutoff).toString(),
       ]);
       final container = harness.container();
-      container
-          .read(notificationsProvider.notifier)
-          .addNotification(event('new'));
-      expect(harness.history(container).map((e) => e.id), ['new', 'recent']);
+      final notifications = container.read(notificationsProvider.notifier);
+      await notifications.addNotification(event('new'));
+      expect(harness.history(container).map((e) => e.id), ['new', 'at cutoff']);
       expect(app.prefs.getStringList('notifications'), hasLength(2));
+      harness.now = harness.now.add(const Duration(microseconds: 1));
+      await notifications.reload();
+      expect(harness.history(container).map((e) => e.id), ['new']);
+      expect(app.prefs.getStringList('notifications'), hasLength(1));
     },
   );
 }

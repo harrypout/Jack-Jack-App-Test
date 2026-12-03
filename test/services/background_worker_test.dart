@@ -64,6 +64,7 @@ void main() {
       worker,
       preferences: app.prefs,
       ble: ble,
+      now: () => harness.now,
     );
     addTearDown(() async {
       worker.channels['stopService']!.add({});
@@ -85,7 +86,10 @@ void main() {
       ble.packets[configs.thresholdAlertUUIDS.characteristic]!.add([1]);
       await harness.flushEvents();
       expect(harness.shownNotifications, hasLength(1));
-      expect(NotificationHistory.read(app.prefs).single.deviceId, deviceA);
+      expect(
+        NotificationHistory.read(app.prefs, now: harness.now).single.deviceId,
+        deviceA,
+      );
       expect(
         worker.events.any(
           (e) => e.$1 == 'thresholdAlert' && e.$2?['handled'] == true,
@@ -94,6 +98,44 @@ void main() {
       );
     },
   );
+  test(
+    'background worker stops reminders when switched off and rearms after zero',
+    () async {
+      await app.prefs.setBool('repeatAlerts', true);
+      final (worker, ble) = await start();
+      final packets = ble.packets[configs.thresholdAlertUUIDS.characteristic]!;
+      final startTime = harness.now;
+      packets.add([1]);
+      await harness.flushEvents();
+      harness.now = startTime.add(const Duration(seconds: 15));
+      packets.add([1]);
+      await harness.flushEvents();
+      expect(harness.shownNotifications, hasLength(2));
+      await app.prefs.setBool('repeatAlerts', false);
+      for (var second = 30; second < 120; second += 15) {
+        harness.now = startTime.add(Duration(seconds: second));
+        packets.add([1]);
+        await harness.flushEvents();
+      }
+      expect(harness.shownNotifications, hasLength(2));
+      harness.now = startTime.add(const Duration(seconds: 120));
+      packets.add([0]);
+      await harness.flushEvents();
+      harness.now = startTime.add(const Duration(seconds: 123));
+      packets.add([1]);
+      await harness.flushEvents();
+      expect(harness.shownNotifications, hasLength(3));
+      expect(
+        NotificationHistory.read(app.prefs, now: harness.now),
+        hasLength(2),
+      );
+      expect(
+        worker.events.where((e) => e.$1 == 'thresholdAlert'),
+        hasLength(2),
+      );
+    },
+  );
+
   test(
     'JJ-01: repeated handoff requests are idempotent and release acknowledges after cancellation',
     () async {
@@ -120,7 +162,7 @@ void main() {
       ble.packets[configs.thresholdAlertUUIDS.characteristic]!.add([1]);
       await harness.flushEvents();
       expect(harness.shownNotifications, isEmpty);
-      expect(NotificationHistory.read(app.prefs), isEmpty);
+      expect(NotificationHistory.read(app.prefs, now: harness.now), isEmpty);
       worker.command('acquire', 'again');
       await harness.flushEvents();
       expect(ble.sessions, hasLength(1));
@@ -135,7 +177,10 @@ void main() {
       ble.packets[configs.thresholdAlertUUIDS.characteristic]!.add([1]);
       await harness.flushEvents();
       expect(harness.shownNotifications, isEmpty);
-      expect(NotificationHistory.read(app.prefs), hasLength(1));
+      expect(
+        NotificationHistory.read(app.prefs, now: harness.now),
+        hasLength(1),
+      );
     },
   );
   test(
@@ -156,7 +201,10 @@ void main() {
       );
       ble.packets[configs.thresholdAlertUUIDS.characteristic]!.add([1]);
       await harness.flushEvents();
-      expect(NotificationHistory.read(app.prefs).single.deviceId, deviceA);
+      expect(
+        NotificationHistory.read(app.prefs, now: harness.now).single.deviceId,
+        deviceA,
+      );
       final bodies = harness.shownNotifications.map((n) => n['body']);
       expect(bodies, contains('Nursery was disconnected'));
       expect(bodies, contains('Nursery was connected'));

@@ -1,6 +1,6 @@
 # TestFlight upload walkthrough
 
-Prepared 20 September 2026 for the reliability and meter amendments.
+Updated 3 December 2026. Apple made **1.0.2 (6)** available on TestFlight on 22 September. Check its current availability when retesting discovery. The current source needs a fresh archive for Repeat alerts and the December changes. See [alert modes](ALERT_MODES.md) and [device acceptance](DEVICE_ACCEPTANCE.md).
 
 ## Current candidate
 
@@ -8,11 +8,11 @@ Prepared 20 September 2026 for the reliability and meter amendments.
 - GitHub repository: `harrypout/Jack-Jack-App-Test`.
 - Branch: `codex/ios-discovery-settings`.
 - Flutter: **3.41.4**; retain `pubspec.lock`, `ios/Podfile.lock`, `Gemfile.lock` and the existing BLE/SwiftProtobuf pins. Use Ruby 3.4.4 with the pinned CocoaPods/JSON tools through Bundler.
-- Full preflight: **119 Dart tests and one native iOS test pass** on 20 September; strict core analysis passes.
+- Run the full [validation gate](TESTING.md) on the exact source for the next archive. For the Xcode 27 check, run **Validate Jack Jack** with the `xcode-27` runner option.
 - The local `.env` contains real BLE identifiers. All six active service/characteristic pairs match both supplied August firmware source variants. It is ignored by Git.
-- Current source version: **1.0.2+6**. Harry confirmed build 5 uploaded, then found the iOS discovery-startup regression. Build 6 includes its fix and the requested UI/naming changes; verify 6 is unused before uploading.
-- App identity still requires App Store Connect verification: Git config uses `com.jackjack`; the previous local archive and historical handoff use `com.jackjack1234`. Local signing profiles exist for both under **Jack Jack Pty Ltd / L9MCWXCMY7**. The Release configuration now uses team **L9MCWXCMY7**; confirm the existing Apple app identity before archiving.
-- Physical acceptance **failed initial discovery in build 5**. Retest connection and alerts with build 6 before completing the longer acceptance checks.
+- Current source version is **1.0.2+6**. Build 6 is already used. The new source targets **iOS 15 or later** and adopts `UIScene`.
+- Harry confirmed the app identity is **`com.jackjack`**. The build 6 archive prepared on 22 September uses that identifier and **Jack Jack Pty Ltd / L9MCWXCMY7**. Preserve this identity for the next build.
+- The older Jack Jack is recognised by the app. Record its build and verify connection and alerts, then retry the newer unit with the same phone and app build.
 
 ## 1. Confirm the existing Apple app
 
@@ -32,7 +32,7 @@ Build the TestFlight archive from this working folder with the real `.env`. Pres
 
 ## 3. Set the version and signing
 
-Update `version:` in `pubspec.yaml` after confirming Apple's build history. For example, **1.0.2+6** is suitable only if **1.0.2 (5)** is the latest build and build 6 has not been used. If Apple already has a later marketing version, use that version or the next intended version instead.
+Update `version:` in `pubspec.yaml` after confirming Apple's build history. If **1.0.2 (6)** is still the latest upload, **1.0.2+7** is the next candidate. Confirm the intended marketing version and that the build number is available before archiving.
 
 Open `/Users/Harry/Projects/jackjack/ios/Runner.xcworkspace` in Xcode. Select the **Runner app target → Signing & Capabilities**, enable automatic signing, and use the verified bundle ID and **Jack Jack Pty Ltd** team for the app's build configurations. Resolve any account sign-in prompt in Xcode's **Settings → Accounts**. Keep credentials out of the repository and chat.
 
@@ -68,20 +68,23 @@ Add the build to the intended existing tester group and add the notes below. Ext
 
 ## What to Test
 
-This build fixes iOS setup failing before Bluetooth discovery. It also improves Settings selectors, makes Home the green centre action, moves Connect to the left and uses Jack Jack naming. The prior reconnection, threshold, alert, battery, history and meter improvements are retained. Fonts are bundled for offline use. Live listening is hidden in this milestone.
+The next build separates Bluetooth discovery from phone-alert setup. It adds the Repeat alerts setting and migrates iOS startup to `UIScene`.
 
 Please check:
 
-1. Connect a Jack Jack, save a threshold and confirm it remains after a device power cycle.
-2. Trigger sound alerts with the app visible, the screen locked and another app open; check notification history and repeat timing.
+1. Try the older and newer Jack Jack on the same iPhone. For each, record discovery, connection, changing sound readings, the first alert and threshold readback after a power cycle.
+2. Trigger sound alerts with the app visible, the screen locked and another app open. Check one notification by default and up to three about 15 seconds apart with Repeat sound alerts on.
 3. Move out of Bluetooth range and back, then turn Bluetooth off and on; confirm monitoring and alerts recover.
 4. Turn Alerts off; confirm phone banners, sound and vibration stop while history continues. Turn Alerts back on.
 5. Check meter rise/fall, missing-reading state, battery refresh and two-device selection where hardware is available.
+6. Rename and forget a disconnected device from **Manage device**. Verify the name persists and the forgotten device stays out of the saved list after relaunch.
+7. Check the four notification switches and fixed sounds. Compare sound with Silent Mode off and on.
 
 Record the app build, iPhone/iOS version, Jack Jack microphone and exact installed firmware, together with actual results, in [DEVICE_ACCEPTANCE.md](DEVICE_ACCEPTANCE.md). Complete its longer overnight, permission and interruption checks before broader release sign-off.
 
 ## References
 
 - [Flutter's iOS archive and TestFlight guide](https://docs.flutter.dev/deployment/ios).
+- [Apple's SDK and deployment-target requirements for April 2027](https://developer.apple.com/app-store/submitting/).
 - [Apple: Upload builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/).
 - [Apple: Add testers to builds](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-testers-to-builds/).

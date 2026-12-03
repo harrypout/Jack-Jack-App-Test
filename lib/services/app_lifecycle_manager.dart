@@ -41,7 +41,10 @@ class AppLifecycleManager with WidgetsBindingObserver {
         if (background) {
           ref.read(deviceManagerProvider.notifier).stopScan();
           if (Platform.isAndroid &&
+              ref.read(appInitializerProvider).valueOrNull == true &&
               (prefs.getBool('backgroundMonitoring') ?? true)) {
+            await ref.read(backgroundMonitoringSetupProvider.future);
+            if (_disposed || !isInBackground) return;
             await BackgroundServiceManager.startService();
             if (_disposed || !isInBackground) return;
             final devices =
@@ -77,7 +80,12 @@ class AppLifecycleManager with WidgetsBindingObserver {
                 .retry(requestPermissions: false);
           }
           if (_disposed) return;
-          if (canUseBluetooth(ref.read(appInitializerProvider).valueOrNull)) {
+          unawaited(
+            ref
+                .read(phoneAlertsProvider.notifier)
+                .retry(requestPermissions: false),
+          );
+          if (ref.read(appInitializerProvider).valueOrNull == true) {
             await ref.read(connectedDevicesProvider.notifier).resume();
           } else {
             await ref.read(connectedDevicesProvider.notifier).suspend();

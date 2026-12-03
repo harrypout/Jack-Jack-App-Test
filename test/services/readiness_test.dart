@@ -14,15 +14,13 @@ void main() {
             ReadinessChecks(
               bluetooth: (_) async => false,
               notifications: (_) async => true,
-              initialize: () async {},
+              initializeNotifications: () async {},
             ),
           ),
         ],
       );
       addTearDown(container.dispose);
-      final phase = await container.read(appInitializerProvider.future);
-      expect(phase, InitPhase.bluetoothDenied);
-      expect(canUseBluetooth(phase), false);
+      expect(await container.read(appInitializerProvider.future), false);
     },
   );
   test(
@@ -34,30 +32,30 @@ void main() {
             ReadinessChecks(
               bluetooth: (_) async => true,
               notifications: (_) async => false,
-              initialize: () async {},
+              initializeNotifications: () async {},
             ),
           ),
         ],
       );
       addTearDown(container.dispose);
-      final phase = await container.read(appInitializerProvider.future);
-      expect(phase, InitPhase.notificationsDenied);
-      expect(canUseBluetooth(phase), true);
+      expect(await container.read(phoneAlertsProvider.future), false);
+      expect(container.read(appInitializerProvider).value, true);
     },
   );
   test(
-    'JJ-11: initialization errors are not reported as ready and retry can recover',
+    'JJ-11: Bluetooth setup errors are visible and retry can recover',
     () async {
       var fail = true;
       final container = ProviderContainer(
         overrides: [
           readinessChecksProvider.overrideWithValue(
             ReadinessChecks(
-              bluetooth: (_) async => true,
-              notifications: (_) async => true,
-              initialize: () async {
-                if (fail) throw StateError('plugin unavailable');
+              bluetooth: (_) async {
+                if (fail) throw StateError('Bluetooth permissions unavailable');
+                return true;
               },
+              notifications: (_) async => true,
+              initializeNotifications: () async {},
             ),
           ),
         ],
@@ -70,7 +68,7 @@ void main() {
       expect(container.read(appInitializerProvider).hasError, true);
       fail = false;
       await container.read(appInitializerProvider.notifier).retry();
-      expect(container.read(appInitializerProvider).value, InitPhase.complete);
+      expect(container.read(appInitializerProvider).value, true);
     },
   );
   test(
@@ -87,7 +85,7 @@ void main() {
                 return granted;
               },
               notifications: (_) async => true,
-              initialize: () async {},
+              initializeNotifications: () async {},
             ),
           ),
         ],
@@ -99,10 +97,7 @@ void main() {
           .read(appInitializerProvider.notifier)
           .retry(requestPermissions: false);
       expect(prompts, [true, false]);
-      expect(
-        container.read(appInitializerProvider).value,
-        InitPhase.bluetoothDenied,
-      );
+      expect(container.read(appInitializerProvider).value, false);
     },
   );
 }

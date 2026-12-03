@@ -66,6 +66,7 @@ class ConnectedDevices extends _$ConnectedDevices {
     _revisions[id] = (_revisions[id] ?? 0) + 1;
     await prefs.setBool('forgotten_$id', true);
     await prefs.setBool('user_disconnected_$id', true);
+    await PairedDevicesUUID.removeFromPrefs(id);
     FlutterBackgroundService().invoke('forgetDevice', {'deviceId': id});
     ref.read(thresholdAlertProvider.notifier).cancelDevice(id);
     final device = state[id];
@@ -74,13 +75,14 @@ class ConnectedDevices extends _$ConnectedDevices {
     await _levels.remove(id)?.cancel();
     if (device != null) await DeviceServices.dispose(device);
     ref.read(connectedDevicesTrackerProvider.notifier).markDisconnected(id);
-    await PairedDevicesUUID.removeFromPrefs(id);
-    await DeviceNameManager.instance.removeDeviceName(id);
+    await ref.read(deviceNamesProvider.notifier).removeDeviceName(id);
     for (final key in [
       '${id}s',
       '${id}v',
       'last_alert_$id',
+      'alert_window_$id',
       'low_battery_$id',
+      'advertised_name_$id',
     ]) {
       await prefs.remove(key);
     }

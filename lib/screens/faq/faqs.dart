@@ -14,7 +14,12 @@ final faqs = [
   FAQ(
     question: 'What triggers a sound alert?',
     answer:
-        'The Jack Jack measures sound level. Sound above your threshold for about two seconds starts an alert window lasting two minutes. Brief quiet gaps are allowed during confirmation. The app repeats alerts at your selected interval during that window, even if the room becomes quiet.',
+        'Sound above your threshold for about two seconds starts a two-minute event. The app sends one phone notification per event by default.',
+  ),
+  FAQ(
+    question: 'Can I get more than one notification?',
+    answer:
+        'Turn on Repeat sound alerts in Settings. Jack Jack sends up to three notifications for the same event, about 15 seconds apart while the device stays connected. Each event appears once in history.',
   ),
   FAQ(
     question: 'Does it identify crying or monitor breathing?',
@@ -39,17 +44,17 @@ final faqs = [
   FAQ(
     question: 'How does battery monitoring work?',
     answer:
-        'The app checks the connected Jack Jack’s reported battery level and records one warning below 20% per low-battery episode. The warning resets after the level reaches 25%. Battery updates can be delayed while the phone is suspended.',
+        'The device reports a battery estimate. It may still show a percentage on USB power without a battery. The app records one low-battery warning below 20% and rearms after the estimate reaches 25%.',
   ),
   FAQ(
     question: 'Will I receive alerts with the screen locked?',
     answer:
-        'Keep the Jack Jack connected, Bluetooth enabled and notification permission allowed. Phone Focus and silent settings can affect notification presentation. Reopen Jack Jack after force-closing it or restarting the phone and check the connection status.',
+        'Keep Bluetooth and notifications enabled. Turn off Silent Mode and check notification volume to hear alerts. Focus or Do Not Disturb may also silence them. Check the connection after restarting the phone or force-closing the app.',
   ),
   FAQ(
     question: 'What if the device is disconnected?',
     answer:
-        'Bring the phone and Jack Jack closer and check Bluetooth and power. Jack Jack retries enabled connections. A disconnected or unavailable meter is not evidence of a quiet room.',
+        'Check Bluetooth and power, then bring the phone closer to reconnect. To remove a device, open Manage device from its Home card or tap Manage on Connect, then choose Forget device. You can rename it from the same menu.',
   ),
   FAQ(
     question: 'How much history is stored?',

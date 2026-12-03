@@ -65,6 +65,7 @@ void main() {
   (ProviderContainer, ScanningClient) startup({
     bool bluetoothGranted = true,
     bool notificationsGranted = true,
+    Future<bool> Function(bool)? checkNotifications,
   }) {
     final ble = ScanningClient();
     final container = ProviderContainer(
@@ -75,9 +76,12 @@ void main() {
             bluetooth: (_) async => bluetoothGranted,
             notifications: (request) async {
               permissionRequests.add(request);
-              return notificationsGranted;
+              return checkNotifications == null
+                  ? notificationsGranted
+                  : await checkNotifications(request);
             },
-            initialize: NotificationManager.instance.initializePlugin,
+            initializeNotifications:
+                NotificationManager.instance.initializePlugin,
           ),
         ),
       ],
@@ -108,11 +112,8 @@ void main() {
       'iOS starts discovery with native initialize=false and notifications granted=$granted',
       () async {
         final (container, ble) = startup(notificationsGranted: granted);
-        expect(
-          await container.read(appInitializerProvider.future),
-          granted ? InitPhase.complete : InitPhase.notificationsDenied,
-        );
-        expect(container.read(appInitializerProvider).hasError, false);
+        expect(await container.read(phoneAlertsProvider.future), granted);
+        expect(container.read(appInitializerProvider).value, true);
         expect(permissionRequests, [true]);
         await expectDiscovery(container, ble);
         final settings =
@@ -131,12 +132,12 @@ void main() {
     'iOS resume repeats setup without requesting notification permission',
     () async {
       final (container, ble) = startup();
-      await container.read(appInitializerProvider.future);
+      await container.read(phoneAlertsProvider.future);
       await expectDiscovery(container, ble);
       await container
-          .read(appInitializerProvider.notifier)
+          .read(phoneAlertsProvider.notifier)
           .retry(requestPermissions: false);
-      expect(container.read(appInitializerProvider).value, InitPhase.complete);
+      expect(container.read(phoneAlertsProvider).value, true);
       expect(permissionRequests, [true, false]);
       await expectDiscovery(container, ble);
       expect(ble.discoveries.hasListener, true);
@@ -148,19 +149,56 @@ void main() {
   );
 
   test(
-    'a real notification platform error blocks setup and retry recovers discovery',
+    'a notification platform error leaves discovery running during alert retry',
     () async {
       initializationError = PlatformException(code: 'notification_unavailable');
       final (container, ble) = startup();
       await expectLater(
-        container.read(appInitializerProvider.future),
+        container.read(phoneAlertsProvider.future),
         throwsA(isA<PlatformException>()),
       );
-      expect(container.read(appInitializerProvider).hasError, true);
-      expect(ble.filters, isEmpty);
+      expect(container.read(phoneAlertsProvider).hasError, true);
+      await expectDiscovery(container, ble);
+
       initializationError = null;
-      await container.read(appInitializerProvider.notifier).retry();
-      expect(container.read(appInitializerProvider).value, InitPhase.complete);
+      await container.read(phoneAlertsProvider.notifier).retry();
+      expect(container.read(phoneAlertsProvider).value, true);
+      expect(ble.filters, hasLength(1));
+      expect(
+        container.read(deviceManagerProvider).available.single.id,
+        deviceA,
+      );
+    },
+  );
+
+  test(
+    'discovery runs while the phone notification prompt is pending',
+    () async {
+      final decision = Completer<bool>();
+      final (container, ble) = startup(
+        checkNotifications: (_) => decision.future,
+      );
+      final alerts = container.read(phoneAlertsProvider.future);
+      expect(await container.read(appInitializerProvider.future), true);
+      expect(container.read(phoneAlertsProvider).isLoading, true);
+      await expectDiscovery(container, ble);
+      decision.complete(false);
+      expect(await alerts, false);
+    },
+  );
+
+  test(
+    'a scan error is surfaced and refreshing starts clean discovery',
+    () async {
+      final (container, ble) = startup();
+      await container.read(appInitializerProvider.future);
+      await expectDiscovery(container, ble);
+      ble.discoveries.addError(StateError('scan interrupted'));
+      await harness.flushEvents();
+      expect(container.read(deviceManagerProvider).scanFailed, true);
+
+      container.read(deviceManagerProvider.notifier).refreshScan();
+      expect(container.read(deviceManagerProvider).scanFailed, false);
       await expectDiscovery(container, ble);
     },
   );
@@ -169,10 +207,8 @@ void main() {
     'iOS notification setup does not bypass denied Bluetooth permission',
     () async {
       final (container, ble) = startup(bluetoothGranted: false);
-      expect(
-        await container.read(appInitializerProvider.future),
-        InitPhase.bluetoothDenied,
-      );
+      expect(await container.read(phoneAlertsProvider.future), true);
+      expect(container.read(appInitializerProvider).value, false);
       await harness.flushEvents();
       expect(ble.filters, isEmpty);
       expect(container.read(deviceManagerProvider).available, isEmpty);

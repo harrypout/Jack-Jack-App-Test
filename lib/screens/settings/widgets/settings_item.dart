@@ -6,6 +6,7 @@ import 'package:flutter_svg/svg.dart';
 class SettingsItem extends StatelessWidget {
   final String assetName;
   final String title;
+  final String? description;
   final Color iconColor;
   final Widget? trailing;
   final void Function()? onTap;
@@ -13,6 +14,7 @@ class SettingsItem extends StatelessWidget {
     super.key,
     required this.assetName,
     required this.title,
+    this.description,
     this.iconColor = ColorManager.slate60,
     this.trailing,
     this.onTap,
@@ -20,7 +22,7 @@ class SettingsItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
+    final tile = ListTile(
       title: Text(title, style: ThemeManager.rowLabel),
       leading: SvgPicture.asset(
         "assets/svgs/$assetName.svg",
@@ -41,6 +43,24 @@ class SettingsItem extends StatelessWidget {
           ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14),
       onTap: onTap,
+    );
+    if (description == null) return tile;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        tile,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          child: Text(
+            description!,
+            style: ThemeManager.meta.copyWith(
+              fontSize: 13,
+              height: 1.4,
+              color: ThemeManager.rowLabel.color,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

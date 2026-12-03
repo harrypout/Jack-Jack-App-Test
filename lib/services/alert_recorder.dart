@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:jackjack/utils/device_display_name.dart';
 import 'package:flutter/foundation.dart';
 import 'package:jackjack/models/notification_sf.dart';
+import 'package:jackjack/services/alert_settings.dart';
 import 'package:jackjack/services/notification_history.dart';
 import 'package:jackjack/utils/notification_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +10,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Used by both BLE owners. Persisted per-device state survives app/service
 /// handoffs and relaunches; the firmware's 120-second latch remains unchanged.
 class AlertRecorder {
+  // The firmware sends 0 when its 120-second window ends. If that packet is
+  // lost across a handoff/relaunch, do not suppress future events forever.
+  // Allow one second for its audio-loop timing before expiring the marker.
+  static const _windowRecoveryAge = Duration(minutes: 2, seconds: 1);
   final SharedPreferences preferences;
   final DateTime Function() now;
   final bool reloadBeforeEvent;
@@ -67,49 +72,88 @@ class AlertRecorder {
     return result;
   }
 
-  Future<NotificationSF?> sound(String id, String name, int flag) =>
-      _serialize(() async {
-        if (flag != 1 || !_allowed(id)) return null;
-        final time = now();
-        final last = DateTime.tryParse(
-          preferences.getString('last_alert_$id') ?? '',
+  Future<void> _showSoundAlert(String id, String name) => _deliver(
+    () => NotificationManager.instance.showThresholdAlert(
+      deviceId: id,
+      deviceName: name,
+      preferences: preferences,
+    ),
+  );
+
+  Future<NotificationSF?> sound(
+    String id,
+    String name,
+    int flag,
+  ) => _serialize(() async {
+    if ((flag != 0 && flag != 1) || !_allowed(id)) return null;
+    final windowKey = 'alert_window_$id';
+    if (flag == 0) {
+      await preferences.remove(windowKey);
+      return null;
+    }
+
+    final time = now();
+    final settings = AlertSettings(preferences);
+    final window = _SoundAlertWindow.decode(preferences.getString(windowKey));
+    if (window != null && window.isActive(time, _windowRecoveryAge)) {
+      final nextReminder = window.nextReminder;
+      if (nextReminder == null) return null;
+      if (!settings.repeatAlerts ||
+          !settings.canNotify(AlertKind.soundThreshold, id)) {
+        await preferences.setString(
+          windowKey,
+          _SoundAlertWindow(window.start).encode(),
         );
-        final seconds =
-            const {
-              '15 seconds': 15,
-              '30 seconds': 30,
-              '1 minute': 60,
-              '2 minutes': 120,
-            }[preferences.getString('notificationTimeout')] ??
-            15;
-        final elapsed = last == null ? null : time.difference(last);
-        if (elapsed != null &&
-            !elapsed.isNegative &&
-            elapsed < Duration(seconds: seconds)) {
-          return null;
-        }
-        final event = NotificationSF(
-          deviceId: id,
-          device: _name(id, name),
-          value: 1,
-          createdAt: time,
+      } else if (!time.isBefore(nextReminder)) {
+        // Count before presentation so an uncertain OS response cannot
+        // cause a duplicate during the next BLE callback or handoff.
+        await preferences.setString(
+          windowKey,
+          _SoundAlertWindow(
+            window.start,
+            reminders: window.reminders - 1,
+            lastNotice: time,
+          ).encode(),
         );
-        if (!await NotificationHistory.add(preferences, event)) {
-          throw StateError('Could not save alert');
-        }
-        await preferences.setString('last_alert_$id', time.toIso8601String());
-        if (_allowed(id)) {
-          await _deliver(
-            () => NotificationManager.instance.showThresholdAlert(
-              deviceId: id,
-              deviceName: event.device,
-              threshold: flag,
-              preferences: preferences,
-            ),
-          );
-        }
-        return event;
-      });
+        if (_allowed(id)) await _showSoundAlert(id, _name(id, name));
+      }
+      return null;
+    }
+
+    final lastKey = 'last_alert_$id';
+    final last = DateTime.tryParse(preferences.getString(lastKey) ?? '');
+    if (last != null &&
+        !time.isBefore(last) &&
+        time.difference(last) < settings.notificationTimeout) {
+      await preferences.setString(windowKey, _SoundAlertWindow(time).encode());
+      return null;
+    }
+
+    final event = NotificationSF(
+      deviceId: id,
+      device: _name(id, name),
+      value: 1,
+      createdAt: time,
+    );
+    if (!await NotificationHistory.add(preferences, event, now: time)) {
+      throw StateError('Could not save alert');
+    }
+    final canNotify = settings.canNotify(AlertKind.soundThreshold, id);
+    await preferences.setString(
+      windowKey,
+      _SoundAlertWindow(
+        time,
+        reminders:
+            canNotify && settings.repeatAlerts
+                ? AlertSettings.reminderCount
+                : 0,
+        lastNotice: time,
+      ).encode(),
+    );
+    await preferences.setString(lastKey, time.toIso8601String());
+    if (_allowed(id) && canNotify) await _showSoundAlert(id, event.device);
+    return event;
+  });
 
   Future<NotificationSF?> battery(String id, String name, int value) =>
       _serialize(() async {
@@ -120,18 +164,20 @@ class AlertRecorder {
           return null;
         }
         if (value >= 20 || preferences.getBool(key) == true) return null;
+        final time = now();
         final event = NotificationSF(
           deviceId: id,
           device: _name(id, name),
           value: value,
           kind: 'battery',
-          createdAt: now(),
+          createdAt: time,
         );
-        if (!await NotificationHistory.add(preferences, event)) {
+        if (!await NotificationHistory.add(preferences, event, now: time)) {
           throw StateError('Could not save battery warning');
         }
         await preferences.setBool(key, true);
-        if (_allowed(id)) {
+        if (_allowed(id) &&
+            AlertSettings(preferences).canNotify(AlertKind.lowBattery, id)) {
           await _deliver(
             () => NotificationManager.instance.showLowBatteryAlert(
               deviceId: id,
@@ -143,4 +189,45 @@ class AlertRecorder {
         }
         return event;
       });
+}
+
+/// One firmware event. ISO timestamps written by older app builds still
+/// suppress duplicate first alerts, with no reminders carried over.
+class _SoundAlertWindow {
+  final DateTime start;
+  final int reminders;
+  final DateTime? lastNotice;
+
+  const _SoundAlertWindow(this.start, {this.reminders = 0, this.lastNotice});
+
+  DateTime? get nextReminder =>
+      reminders > 0 ? lastNotice?.add(AlertSettings.repeatInterval) : null;
+
+  bool isActive(DateTime now, Duration maxAge) =>
+      !now.isBefore(start) && now.difference(start) <= maxAge;
+
+  String encode() => jsonEncode({
+    'start': start.toIso8601String(),
+    'reminders': reminders,
+    'lastNotice': lastNotice?.toIso8601String(),
+  });
+
+  static _SoundAlertWindow? decode(String? value) {
+    if (value == null) return null;
+    final legacyStart = DateTime.tryParse(value);
+    if (legacyStart != null) return _SoundAlertWindow(legacyStart);
+    try {
+      final data = jsonDecode(value) as Map<String, dynamic>;
+      final start = DateTime.parse(data['start'] as String);
+      final reminders = data['reminders'] as int;
+      final lastNotice = data['lastNotice'] as String?;
+      return _SoundAlertWindow(
+        start,
+        reminders: reminders.clamp(0, AlertSettings.reminderCount),
+        lastNotice: lastNotice == null ? null : DateTime.tryParse(lastNotice),
+      );
+    } on Object {
+      return null;
+    }
+  }
 }

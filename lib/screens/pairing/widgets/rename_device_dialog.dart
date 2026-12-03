@@ -23,6 +23,7 @@ class _RenameDeviceDialogState extends ConsumerState<RenameDeviceDialog> {
   late TextEditingController _nameController;
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
+  String? _saveError;
 
   @override
   void initState() {
@@ -41,10 +42,11 @@ class _RenameDeviceDialogState extends ConsumerState<RenameDeviceDialog> {
   }
 
   Future<void> _saveName() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (_isLoading || !_formKey.currentState!.validate()) return;
 
     setState(() {
       _isLoading = true;
+      _saveError = null;
     });
 
     try {
@@ -57,8 +59,10 @@ class _RenameDeviceDialogState extends ConsumerState<RenameDeviceDialog> {
       if (mounted) {
         Navigator.pop(context);
       }
-    } catch (e) {
-      // Handle error if needed
+    } catch (_) {
+      if (mounted) {
+        setState(() => _saveError = 'Could not save the name. Try again.');
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -88,7 +92,7 @@ class _RenameDeviceDialogState extends ConsumerState<RenameDeviceDialog> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        "Rename Device",
+                        "Rename device",
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           fontSize: 18,
@@ -123,6 +127,16 @@ class _RenameDeviceDialogState extends ConsumerState<RenameDeviceDialog> {
                     return null;
                   },
                 ),
+                if (_saveError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _saveError!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
 
                 const SizedBox(height: 24),
 

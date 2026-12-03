@@ -5,6 +5,7 @@ import 'package:jackjack/widgets/ble_dropdown.dart';
 
 class SettingsSelection<T> extends StatelessWidget {
   final String title;
+  final String? description;
   final String assetName;
   final Color iconColor;
   final Map<String, T> options;
@@ -14,6 +15,7 @@ class SettingsSelection<T> extends StatelessWidget {
   const SettingsSelection({
     super.key,
     required this.title,
+    this.description,
     required this.assetName,
     required this.iconColor,
     required this.options,
@@ -40,6 +42,17 @@ class SettingsSelection<T> extends StatelessWidget {
               Expanded(child: Text(title, style: ThemeManager.rowLabel)),
             ],
           ),
+          if (description != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              description!,
+              style: ThemeManager.meta.copyWith(
+                fontSize: 13,
+                height: 1.4,
+                color: ThemeManager.rowLabel.color,
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           LayoutBuilder(
             builder:

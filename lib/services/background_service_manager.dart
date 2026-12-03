@@ -107,7 +107,8 @@ class BackgroundServiceManager {
     DartPluginRegistrant.ensureInitialized();
     final preferences = await SharedPreferences.getInstance();
     await EnvManager.getInstance();
-    await NotificationManager.instance.initializePlugin();
+    // Alert delivery initializes its own plugin when needed. Plugin errors
+    // should not stop the worker from recording alerts or releasing Bluetooth.
     await runWorker(
       service,
       preferences: preferences,
@@ -121,8 +122,13 @@ class BackgroundServiceManager {
     ServiceInstance service, {
     required SharedPreferences preferences,
     required FlutterReactiveBle ble,
+    DateTime Function()? now,
   }) async {
-    final recorder = AlertRecorder(preferences, reloadBeforeEvent: true);
+    final recorder = AlertRecorder(
+      preferences,
+      now: now,
+      reloadBeforeEvent: true,
+    );
     final sessions = <String, DeviceConnection>{};
     final devices = <String, BLEDevice>{};
     final alerts = <String, StreamSubscription<int>>{};

@@ -5,11 +5,13 @@ import 'package:jackjack/providers/device_threshold_provider.dart';
 import 'package:jackjack/providers/loading_provider.dart';
 import 'package:jackjack/providers/selected_device_provider.dart';
 import 'package:jackjack/providers/connected_devices_provider.dart';
+import 'package:jackjack/screens/pairing/widgets/device_info_bottom_sheet.dart';
 import 'package:jackjack/services/device_name_manager.dart';
 import 'package:jackjack/utils/color_manager.dart';
 import 'package:jackjack/utils/status_colors.dart';
 import 'package:jackjack/utils/theme_manager.dart';
 import 'package:jackjack/widgets/ble_device_shape.dart';
+import 'package:jackjack/widgets/ble_bottom_sheet.dart';
 import 'package:jackjack/widgets/ble_pill.dart';
 import 'package:jackjack/widgets/ble_status_pill.dart';
 import 'package:flutter/material.dart';
@@ -56,6 +58,7 @@ class _HomeScreenDeviceState extends ConsumerState<HomeScreenDevice> {
     final isConnected = ref.watch(
       connectedStatusProvider(widget.device.device.id),
     );
+    final battery = isConnected ? widget.device.getBattery.data : null;
     final deviceNames = ref.watch(deviceNamesProvider);
     final displayName = displayDeviceName(
       deviceNames[widget.device.device.id] ?? widget.device.device.name,
@@ -100,15 +103,11 @@ class _HomeScreenDeviceState extends ConsumerState<HomeScreenDevice> {
           spacing: 6,
           children: [
             Text(
-              widget.device.getBattery.data == null
-                  ? 'Battery unknown'
-                  : '${widget.device.getBattery.data}%',
+              battery is int ? 'Battery est. $battery%' : 'Battery unknown',
               style: TextStyle(
                 fontWeight: FontWeight.w400,
                 fontSize: 11,
-                color: batteryValueColor(
-                  int.tryParse("${widget.device.getBattery.data}"),
-                ),
+                color: batteryValueColor(battery is int ? battery : null),
               ),
             ),
             BLEPill(),
@@ -141,6 +140,15 @@ class _HomeScreenDeviceState extends ConsumerState<HomeScreenDevice> {
         expandedCrossAxisAlignment: CrossAxisAlignment.start,
         expandedAlignment: Alignment.topLeft,
         children: [
+          TextButton(
+            onPressed:
+                () => BLEBottomSheet.openSheet(
+                  context,
+                  PairedInfoBottomSheet(device: widget.device.device),
+                  isScrollControlled: true,
+                ),
+            child: const Text('Manage device'),
+          ),
           BleToggleRow(
             "Connect",
             value:

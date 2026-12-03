@@ -6,11 +6,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:jackjack/services/alert_settings.dart';
 import 'package:jackjack/main.dart' as app;
 import 'package:jackjack/providers/navigation_provider.dart';
 import 'package:jackjack/screens/settings/settings_screen.dart';
 import 'package:jackjack/utils/theme_manager.dart';
 import 'package:jackjack/widgets/ble_bottom_bar.dart';
+import 'package:jackjack/widgets/ble_toggle.dart';
+import 'package:jackjack/screens/settings/widgets/settings_item.dart';
 import '../support/app_test_harness.dart';
 
 void main() {
@@ -120,46 +123,75 @@ void main() {
   );
 
   testWidgets(
-    'Settings saves each selection independently and restores saved choices',
+    'Settings persists independent notification switches and event gap',
     (tester) async {
       await screen(tester);
       await choose(tester, find.byType(DropdownMenu<Duration>), '30 seconds');
-      final sounds = find.byType(DropdownMenu<String>);
-      await choose(tester, sounds.at(0), 'Ping');
-      await choose(tester, sounds.at(1), 'Stomachache');
-      await choose(tester, sounds.at(2), 'Missile Alert');
-      expect(app.prefs.getString('notificationTimeout'), '30 seconds');
-      expect(app.prefs.getString('connectSound'), 'Ping');
-      expect(app.prefs.getString('disconnectSound'), 'Stomachache');
-      expect(app.prefs.getString('thresholdSound'), 'Missile Alert');
+      expect(find.byType(DropdownMenu<String>), findsNothing);
+      for (final kind in AlertKind.values) {
+        final row = find.widgetWithText(SettingsItem, kind.label);
+        final toggle = find.descendant(
+          of: row,
+          matching: find.byType(BLEToggle),
+        );
+        expect(tester.widget<BLEToggle>(toggle).value, true);
+      }
+      final soundRow = find.widgetWithText(
+        SettingsItem,
+        AlertKind.soundThreshold.label,
+      );
+      await tester.ensureVisible(soundRow);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(AlertKind.soundThreshold.label));
+      await tester.pumpAndSettle();
+      expect(app.prefs.getBool(AlertKind.soundThreshold.preferenceKey), false);
+      expect(AlertSettings(app.prefs).enabled(AlertKind.connected), true);
+      expect(
+        AlertSettings(app.prefs).notificationTimeout,
+        const Duration(seconds: 30),
+      );
       await tester.pumpWidget(const SizedBox.shrink());
       await screen(tester);
-      final fields = tester.widgetList<TextField>(find.byType(TextField));
-      expect(fields.map((field) => field.controller!.text), [
-        '30 seconds',
-        'Ping',
-        'Stomachache',
-        'Missile Alert',
-      ]);
+      final toggle = find.descendant(
+        of: soundRow,
+        matching: find.byType(BLEToggle),
+      );
+      expect(tester.widget<BLEToggle>(toggle).value, false);
     },
   );
 
-  testWidgets('Settings selectors fit a 320-point screen with enlarged text', (
+  testWidgets('Repeat sound alerts defaults off and persists an opt-in', (
+    tester,
+  ) async {
+    await screen(tester);
+    final row = find.widgetWithText(SettingsItem, 'Repeat sound alerts');
+    final toggle = find.descendant(of: row, matching: find.byType(BLEToggle));
+    expect(tester.widget<BLEToggle>(toggle).value, false);
+    await tester.ensureVisible(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Repeat sound alerts'));
+    await tester.pumpAndSettle();
+    expect(AlertSettings(app.prefs).repeatAlerts, true);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await screen(tester);
+    expect(tester.widget<BLEToggle>(toggle).value, true);
+  });
+
+  testWidgets('Notifications and the Silent Mode message fit enlarged text', (
     tester,
   ) async {
     await screen(tester, width: 320, textScale: 1.6);
     await choose(tester, find.byType(DropdownMenu<Duration>), '2 minutes');
-    final sounds = find.byType(DropdownMenu<String>);
-    for (var i = 0; i < 3; i++) {
-      await choose(tester, sounds.at(i), 'Stomachache');
-      final field = find.descendant(
-        of: sounds.at(i),
-        matching: find.byType(TextField),
-      );
-      final rect = tester.getRect(field);
-      expect(rect.left, greaterThanOrEqualTo(20));
-      expect(rect.right, lessThanOrEqualTo(300));
-      expect(rect.height, greaterThanOrEqualTo(48));
+    for (final message in [
+      'Send up to 3 notifications',
+      'Turn off Silent Mode',
+    ]) {
+      final description = find.textContaining(message);
+      await tester.ensureVisible(description);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(description).left, greaterThanOrEqualTo(20));
+      expect(tester.getRect(description).right, lessThanOrEqualTo(300));
+      expect(tester.takeException(), isNull);
     }
     await snapshot(tester, 'settings-large-text');
   });

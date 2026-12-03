@@ -1,6 +1,8 @@
 # Testing Jack Jack
 
-Updated 20 September 2026. Current suite: **119 passing Dart tests plus one passing native iOS test**. The original 13 red regressions are fixed and remain in the default test run.
+Updated 3 December 2026. The full gate passed all 138 Dart tests, including Rename and Forget with Bluetooth off, the four notification switches and three-notification timing. The suite also verifies the 30-day history cutoff and discovery during phone-alert setup.
+
+The simulator build and three native tests passed with Xcode 26.3 on an iOS 26.3 simulator. The tests verify that each fixed WAV is readable in the app bundle, that the scene launches and that the native notification plugin initialises. The Xcode 27 run is pending.
 
 ## Run the gate
 
@@ -23,11 +25,11 @@ If `.env` is missing, the script creates it from `test/fixtures/ble.env` with sy
 ## Coverage of behaviour
 
 - Real threshold provider: readback, failed writes/reads, missing devices, per-device state and write-before-read ordering.
-- Real foreground alert provider and background worker: positive/reset packets, cooldowns, repeat intervals, independent devices, muted history, worker-only delivery and acknowledged handoff release.
+- Real foreground alert provider and background worker: positive/reset packets, one history entry per event, up to three phone notifications, the 15-second reminder spacing, the gap between separate events, category muting, persisted reminder counts through handoff and missed end packets.
 - Connection controller and actual GATT/provider integration: repeated recovery, native errors/completion, timeout, Bluetooth off/on, duplicate requests, failed setup, stopping during backoff, late completions, forget and manual-disconnect races.
 - Battery: reactive provider updates, unknown failed readings, independent persistent low-battery episodes, hysteresis and invalid values.
 - Readiness: denied/revoked Bluetooth, denied notifications, initialization failure and retry without extra permission prompts. Startup through actual discovery is covered with the iOS plugin’s `initialize=false` response, including resume and recovery. The shared native test double reproduces that response.
-- Settings and navigation: independent persisted selections, 320-point layouts at 160% text size, centre Home action and left Connect action. Legacy device names render as Jack Jack in cards, notifications and stored history.
+- Settings and navigation: independent persisted selections and repeat toggle state, explanatory copy, 320-point layouts at 160% text size, centre Home action and left Connect action. Legacy device names render as Jack Jack in cards, notifications and stored history.
 - History: corruption tolerance, stable identity, ordering, Unicode, clear, 30-day expiry and the newest 1,000 entries.
 - Meter and Home widgets: approved animation/freshness/identity/accessibility cases, direct selection, row state after removal and narrow-card text layout.
 - Unsupported audio countdown cancellation and notification event labelling.
@@ -51,7 +53,9 @@ Android compilation requires Java 17 and an Android SDK:
 flutter build apk --debug --no-pub
 ```
 
-The iOS simulator compile and the native `RunnerTests` notification-plugin contract test pass locally. The iOS GitHub job now runs that native test after compilation. Android SDK/JDK are not installed on this Mac, so Android compilation has not run here. `.github/workflows/validate.yml` prepares Android compilation with Java 17, plus iOS compilation and the full test gate. The first GitHub runs passed the test job and exposed two native setup errors: CocoaPods/checksum differences on iOS and an outdated Android Gradle plugin. The corrected workflow pins Ruby 3.4.4, CocoaPods 1.16.2 and JSON 2.9.1 through Bundler; Android uses AGP 8.11.1 with Gradle 8.13. `Gemfile.lock` also fixes the Ruby tool dependencies. Keep `--deployment` enabled and retain both application dependency locks. Check the latest candidate commit in [GitHub Actions](https://github.com/harrypout/Jack-Jack-App-Test/actions/workflows/validate.yml) for the current native build results.
+The iOS job compiles the simulator app and tests the Flutter scene launch and native notification plugin. On [Validate Jack Jack](https://github.com/harrypout/Jack-Jack-App-Test/actions/workflows/validate.yml), choose **Run workflow**, select the candidate branch and set **iOS build and simulator toolchain** to `xcode-27` for migration validation. The normal PR check uses `macos-15`. The job reports the Xcode and SDK versions. Complete the Xcode 27 run and verify startup, pause and resume on an iPhone before switching the archive toolchain. Apple requires the iOS 27 SDK and an iOS 15 minimum from April 2027. [Apple's submission requirements](https://developer.apple.com/app-store/submitting/)
+
+The workflow pins Ruby 3.4.4, CocoaPods 1.16.2 and JSON 2.9.1 through Bundler. Android uses Java 17, AGP 8.11.1 and Gradle 8.13. Keep `--deployment` enabled and retain dependency locks.
 
 The clean-source check uses a new temporary folder containing tracked/candidate source files, dependency locks and font assets, without `build`, `.dart_tool`, Pods or the real `.env`. Generated providers and Flutter assets are recreated. This checks clean assembly with cached dependencies; it does not claim fresh network dependency downloads or a clean native Android build.
 
@@ -63,12 +67,18 @@ The full app analyzer still reports legacy notices in unused/deferred audio and 
 
 Use the requested TestFlight candidate to complete [DEVICE_ACCEPTANCE.md](DEVICE_ACCEPTANCE.md) before broader release sign-off. Confirm actual app version/build/signing, real BLE UUIDs, exact firmware hash, microphone and board. Test screen lock, overnight monitoring, interruptions, range loss/return, Bluetooth toggles, app resume, two devices and notification settings. Record system termination and user force-quit separately.
 
-No test result here marks a physical acceptance row as passed. Harry confirmed build 1.0.2 (5) uploaded successfully, then reported a discovery failure. Candidate 1.0.2 (6) fixes its notification-startup gate; physical retesting is required.
+Build 1.0.2 (6) reached TestFlight on 22 September. Harry reports that the older Jack Jack is recognised. Record the exact build and retest the newer unit for discovery, connection and alerts.
 
 ## Build 6 regression evidence
 
 The five new iOS startup/discovery regressions all failed against build 5 code with `Notification initialization failed`; they pass after the fix. The native XCTest exercises the actual locked iOS plugin, confirming that successful setup with all permission prompts disabled returns false. Android failure checking remains enforced.
 
-`coverage/ios-native-tests.log` records the native test, `coverage/tests-full.log` records all 119 Dart tests, and `coverage/analyze-tests.log` records clean strict analysis of amended code. Nine existing analyzer notices remain in deferred audio/platform utilities. The simulator cannot verify radio discovery, firmware communication or notification delivery on a physical phone.
+`coverage/ios-native-tests.log` records the native tests, `coverage/tests-full.log` records the current Dart run and `coverage/analyze-tests.log` records strict analysis of amended code. The physical test covers radio discovery, firmware communication and notification delivery on an iPhone.
 
 Optional rendered UI previews: `flutter test --no-pub --dart-define=CAPTURE_UI=true test/widgets/settings_navigation_test.dart` writes screenshots under ignored `coverage/ui/`.
+
+## Repeat-alert mode evidence — 22 September 2026
+
+`coverage/alert-repeat-validation.log` records a passing full gate: 143 Dart tests, formatting and strict analysis of amended code. The nine existing analyzer notices in deferred code remain. `coverage/alert-repeat-ui.log` records the five Settings/navigation tests used to render the new toggle at normal and enlarged text sizes; previews are under `coverage/ui/`. The iOS simulator build also passes, recorded in `coverage/alert-repeat-ios-build.log`.
+
+See [ALERT_MODES.md](ALERT_MODES.md) for the two-minute firmware event limitation and the bounded recovery when an end packet is missing. Physical notification timing and locked-screen delivery still require an iPhone and functioning Jack Jack. The previously archived TestFlight build 6 does not include this new setting.

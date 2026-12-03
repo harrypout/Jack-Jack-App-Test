@@ -5,6 +5,14 @@ on:
   push:
     branches: [main, 'codex/**']
   workflow_dispatch:
+    inputs:
+      ios_runner:
+        description: iOS build and simulator toolchain
+        type: choice
+        default: macos-15
+        options:
+          - macos-15
+          - xcode-27
 
 permissions:
   contents: read
@@ -38,7 +46,7 @@ jobs:
           retention-days: 14
 
   ios-build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.ios_runner || 'macos-15' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -52,6 +60,10 @@ jobs:
       - run: cp test/fixtures/ble.env .env
       - run: flutter pub get --enforce-lockfile
       - run: dart run build_runner build --delete-conflicting-outputs
+      - name: Record Xcode and iOS SDK versions
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - name: Set up pinned Ruby and CocoaPods
         uses: ruby/setup-ruby@a0102e0972be65f351c307e2d64b9314a57c8073 # v1
         with:
@@ -62,7 +74,7 @@ jobs:
         run: bundle exec pod install --deployment
       - name: Compile iOS without signing or distribution
         run: bundle exec flutter build ios --simulator --debug --no-pub
-      - name: Exercise the real iOS notification plugin
+      - name: Verify iOS scene launch and the native notification plugin
         run: bash tool/test_ios_native.sh
       - name: Preserve native iOS test results
         if: always()
