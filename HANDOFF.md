@@ -1,8 +1,8 @@
 # Jack Jack working handoff
 
-Updated 3 December 2026. Work in `/Users/Harry/Projects/jackjack` on `codex/ios-discovery-settings`.
+Work in `/Users/Harry/Projects/jackjack` on `codex/ios-discovery-settings`.
 
-Build 5 failed discovery on iOS. Build 6 includes the startup fix and reached TestFlight on 22 September. The current working tree adds Repeat alerts, independent Bluetooth and phone-alert setup, deterministic history tests and the iOS 15 scene lifecycle migration.
+Build 5 failed discovery on iOS. Build 6 includes the startup fix and reached TestFlight on 22 September. Apple acknowledged delivery of build 7 on 4 December. The 1.0.2 (8) candidate improves alert delivery, monitoring recovery, Home and notification routing. It retains both device management routes, all alert switches and thresholds. Live listening stays hidden.
 
 Harry reports that the app recognises his older Jack Jack. The newer unit needs a retest on the same iPhone and app build. Record each hardware result in [device acceptance](docs/DEVICE_ACCEPTANCE.md) and capture the matching [firmware identity](docs/FIRMWARE.md).
 
@@ -12,7 +12,7 @@ Harry reports that the app recognises his older Jack Jack. The newer unit needs 
 - Retain Dart, CocoaPods and Ruby (`Gemfile.lock`) dependency locks. Use Ruby 3.4.4, `bundle install`, and `bundle exec` for CocoaPods and Flutter iOS build commands. CocoaPods 1.16.2 and JSON 2.9.1 match the native lockfile checksums.
 - Keep `flutter_reactive_ble: 5.4.0`, `reactive_ble_mobile: 5.4.0` and `SwiftProtobuf: 1.29.0` pinned. The historical native compatibility problem is documented in `pubspec.yaml` and `ios/Podfile`.
 - The real `.env` is ignored by Git. The test fixture uses synthetic identifiers and must not be used for a TestFlight archive.
-- The source still declares **1.0.2+6**. Confirm the latest upload and use an unused build number for the next archive. The existing app uses **`com.jackjack`** under **Jack Jack Pty Ltd / L9MCWXCMY7**. See the [TestFlight walkthrough](docs/TESTFLIGHT.md).
+- The candidate declares **1.0.2+8**. Check the latest Apple delivery before reusing any build number. The existing app uses **`com.jackjack`** under **Jack Jack Pty Ltd / L9MCWXCMY7**. See the [TestFlight walkthrough](docs/TESTFLIGHT.md).
 - The next build targets iOS 15 and uses `UIScene`. The [test guide](docs/TESTING.md) covers local validation and the Xcode 27 workflow option.
 
 ## Agreed scope

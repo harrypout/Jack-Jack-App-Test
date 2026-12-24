@@ -36,6 +36,15 @@ class ConnectedDevices extends _$ConnectedDevices {
   final Map<String, StreamSubscription<int>> _levels = {};
   final Map<String, Future<bool>> _requests = {};
   final Map<String, int> _revisions = {};
+  // Preserve logical connection state while Android switches BLE owners.
+  final _announced = <String>{};
+  List<String> get monitoredIds => _announced.toList();
+  void applyHandoff(Iterable<String> ready) {
+    _announced
+      ..clear()
+      ..addAll(ready.where(_desired.containsKey));
+  }
+
   final Set<String> _batteryReads = {};
   bool _disposed = false;
   bool _suspended = false;
@@ -62,6 +71,7 @@ class ConnectedDevices extends _$ConnectedDevices {
 
   Future<void> removeDevice(String id) async {
     _desired.remove(id);
+    _announced.remove(id);
     ref.read(connectionDesiredProvider(id).notifier).state = false;
     _revisions[id] = (_revisions[id] ?? 0) + 1;
     await prefs.setBool('forgotten_$id', true);
@@ -69,6 +79,7 @@ class ConnectedDevices extends _$ConnectedDevices {
     await PairedDevicesUUID.removeFromPrefs(id);
     FlutterBackgroundService().invoke('forgetDevice', {'deviceId': id});
     ref.read(thresholdAlertProvider.notifier).cancelDevice(id);
+    await ref.read(thresholdAlertProvider.notifier).forget(id);
     final device = state[id];
     state = {...state}..remove(id);
     await _connections.remove(id)?.stop();
@@ -97,6 +108,7 @@ class ConnectedDevices extends _$ConnectedDevices {
       _desired[device.id] = device;
     } else {
       _desired.remove(device.id);
+      _announced.remove(device.id);
     }
     ref.read(connectionDesiredProvider(device.id).notifier).state =
         shouldConnect;
@@ -145,7 +157,6 @@ class ConnectedDevices extends _$ConnectedDevices {
       return false;
     }
     final ble = ref.read(bleClientProvider);
-    var wasMonitoring = false;
     BLEDevice? owned;
     late DeviceConnection connection;
     connection = DeviceConnection(
@@ -167,7 +178,7 @@ class ConnectedDevices extends _$ConnectedDevices {
         _levels[id] = (fresh.getSoundLevel.data as Stream<int>).listen(
           (_) {},
           onError: (Object error) {
-            recover(id, error);
+            debugPrint('Meter unavailable: ${error.runtimeType}');
           },
         );
         unawaited(refreshBattery(id));
@@ -197,7 +208,7 @@ class ConnectedDevices extends _$ConnectedDevices {
         } else {
           tracker.markDisconnected(id);
         }
-        if (ready && !wasMonitoring) {
+        if (ready && _announced.add(id)) {
           unawaited(
             NotificationManager.instance
                 .showConnectionAlert(
@@ -211,7 +222,7 @@ class ConnectedDevices extends _$ConnectedDevices {
                   debugPrint('$error');
                 }),
           );
-        } else if (wasMonitoring && phase == ConnectionPhase.retrying) {
+        } else if (phase == ConnectionPhase.retrying && _announced.remove(id)) {
           unawaited(
             NotificationManager.instance
                 .showDisconnectionAlert(
@@ -226,7 +237,6 @@ class ConnectedDevices extends _$ConnectedDevices {
                 }),
           );
         }
-        wasMonitoring = ready;
       },
     );
     _connections[id] = connection;

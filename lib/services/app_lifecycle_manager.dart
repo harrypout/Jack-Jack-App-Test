@@ -6,6 +6,7 @@ import 'package:jackjack/main.dart';
 import 'package:jackjack/providers/connected_devices_provider.dart';
 import 'package:jackjack/providers/notifications_provider.dart';
 import 'package:jackjack/services/app_initializer.dart';
+import 'package:jackjack/services/device_name_manager.dart';
 import 'package:jackjack/services/background_service_manager.dart';
 import 'package:jackjack/screens/pairing/pods/available_devices.dart';
 
@@ -60,7 +61,15 @@ class AppLifecycleManager with WidgetsBindingObserver {
             await ref.read(connectedDevicesProvider.notifier).suspend();
             await BackgroundServiceManager.request('acquire', {
               'deviceIds': desired,
-              'deviceNames': {for (final id in desired) id: devices[id]!.name},
+              'deviceNames': {
+                for (final id in desired)
+                  id: DeviceNameManager.instance.getDisplayName(
+                    id,
+                    devices[id]!.name,
+                  ),
+              },
+              'monitoredIds':
+                  ref.read(connectedDevicesProvider.notifier).monitoredIds,
             });
           }
           // iOS keeps its main-engine Core Bluetooth subscriptions. Dart timers
@@ -68,7 +77,13 @@ class AppLifecycleManager with WidgetsBindingObserver {
         } else {
           if (Platform.isAndroid &&
               await BackgroundServiceManager.isServiceRunning()) {
-            await BackgroundServiceManager.request('release');
+            final result = await BackgroundServiceManager.request('release');
+            if (_disposed) return;
+            if (result['monitoredIds'] case final List ready) {
+              ref
+                  .read(connectedDevicesProvider.notifier)
+                  .applyHandoff(ready.whereType<String>());
+            }
           }
           if (_disposed) return;
           await ref.read(notificationsProvider.notifier).reload();

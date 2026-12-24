@@ -21,6 +21,10 @@ class MonitoringReadiness extends ConsumerWidget {
         prefs.getString('notification_delivery_error') == null
             ? null
             : 'A phone notification could not be delivered. Check phone settings and retry setup.';
+    final historyMessage =
+        prefs.getBool('history_save_error') == true
+            ? 'Alert history could not be saved. Check available phone storage.'
+            : null;
     final bluetoothMessage =
         init.hasError
             ? 'Bluetooth setup could not start. Tap Retry to check again.'
@@ -46,7 +50,7 @@ class MonitoringReadiness extends ConsumerWidget {
         monitoringError ??
         (background.hasError
             ? 'Background monitoring could not start. Keep Jack Jack open and tap Retry.'
-            : alertMessage);
+            : alertMessage ?? historyMessage);
     if (message == null) return const SizedBox.shrink();
     return Card(
       child: Padding(

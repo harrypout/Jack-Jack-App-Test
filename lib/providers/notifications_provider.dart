@@ -1,10 +1,29 @@
 import 'dart:async';
 import 'package:jackjack/main.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:jackjack/models/alert_target.dart';
 import 'package:jackjack/models/notification_sf.dart';
 import 'package:jackjack/providers/alert_clock_provider.dart';
 import 'package:jackjack/services/notification_history.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'notifications_provider.g.dart';
+
+final openedAlertProvider = StateProvider<AlertTarget?>((ref) => null);
+
+final lastSeenAlertProvider = StateProvider<String?>(
+  (ref) => prefs.getString('seenEvent'),
+);
+final hasUnreadAlertsProvider = Provider<bool>((ref) {
+  final groups = ref.watch(notificationsProvider);
+  if (groups.isEmpty) return false;
+  final first = groups.first.notifications.first;
+  final seen = ref.watch(lastSeenAlertProvider);
+  if (seen != null) return first.id != seen;
+  final previous = DateTime.tryParse(
+    prefs.getString('notificationsOpened') ?? '',
+  );
+  return previous == null || first.createdAt.isAfter(previous);
+});
 
 enum NotificationGroupType { today, yesterday, lastWeek, lastMonth }
 
@@ -62,7 +81,10 @@ class Notifications extends _$Notifications {
   Future<void> reload() async {
     await prefs.reload();
     final now = ref.read(alertClockProvider)();
-    await NotificationHistory.prune(prefs, now: now);
+    await NotificationHistory.prune(
+      prefs,
+      now: now,
+    ).catchError((Object _) => false);
     state = _groupNotifications(now);
   }
 
@@ -73,11 +95,28 @@ class Notifications extends _$Notifications {
     if (!await write) throw StateError('Could not save notification history');
   }
 
+  Future<void> markViewed() async {
+    if (state.isEmpty) return;
+    final first = state.first.notifications.first;
+    if (ref.read(lastSeenAlertProvider) == first.id) return;
+    ref.read(lastSeenAlertProvider.notifier).state = first.id;
+    await prefs.setString('seenEvent', first.id);
+    await prefs.setString(
+      'notificationsOpened',
+      first.createdAt.toIso8601String(),
+    );
+  }
+
   Future<void> clearAll() async {
     state = [];
-    if (!await prefs.remove('notifications')) {
-      throw StateError('Could not clear history');
-    }
+    ref.read(openedAlertProvider.notifier).state = null;
+    final cleared = prefs.remove('notifications');
+    await prefs.setString(
+      'historyGeneration',
+      DateTime.now().microsecondsSinceEpoch.toString(),
+    );
+    await prefs.remove('history_save_error');
+    if (!await cleared) throw StateError('Could not clear history');
   }
 }
 

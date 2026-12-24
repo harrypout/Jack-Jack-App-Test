@@ -1,4 +1,5 @@
 import 'package:jackjack/utils/device_display_name.dart';
+import 'package:jackjack/providers/alert_status_provider.dart';
 import 'package:jackjack/models/ble_device.dart';
 import 'package:jackjack/providers/connected_status_provider.dart';
 import 'package:jackjack/providers/device_threshold_provider.dart';
@@ -74,20 +75,15 @@ class _HomeScreenDeviceState extends ConsumerState<HomeScreenDevice> {
             isPrimary: widget.isSelected,
           ),
         ),
-        title: Row(
+        title: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           children: [
-            Flexible(
-              child: Text(
-                displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  color: ColorManager.slate,
-                ),
-              ),
+            Text(
+              displayName,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: ThemeManager.rowLabel,
             ),
             if (widget.isSelected)
               const BLEStatusPill(
@@ -159,7 +155,7 @@ class _HomeScreenDeviceState extends ConsumerState<HomeScreenDevice> {
               final connected = await ref
                   .read(connectedDevicesProvider.notifier)
                   .connect(widget.device.device, shouldConnect: value);
-              if (value && connected) {
+              if (mounted && value && connected) {
                 ref
                     .read(selectedDeviceProvider.notifier)
                     .setSelectedDevice(widget.device.device.id);
@@ -192,29 +188,9 @@ class _HomeScreenDeviceState extends ConsumerState<HomeScreenDevice> {
               });
               prefs.setBool("${widget.device.device.id}s", value);
               prefs.setBool("${widget.device.device.id}v", value);
+              ref.invalidate(alertStatusProvider(widget.device.device.id));
             },
           ),
-          // BleToggleRow(
-          //   "Sound Alert",
-          //   value: sound,
-          //   onChanged: (value) {
-          //     setState(() {
-          //       sound = value;
-          //        vibration = value;
-          //     });
-          //     prefs.setBool("${widget.device.device.id}s", value);
-          //   },
-          // ),
-          // BleToggleRow(
-          //   "Vibration Alert",
-          //   value: vibration,
-          //   onChanged: (value) {
-          //     setState(() {
-          //       vibration = value;
-          //     });
-          //     prefs.setBool("${widget.device.device.id}v", value);
-          //   },
-          // ),
           if (isConnected &&
               !(threshold == null || ((threshold < 30 || threshold > 120))))
             Column(

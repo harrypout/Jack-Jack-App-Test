@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:jackjack/models/alert_target.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:jackjack/services/alert_settings.dart';
@@ -15,6 +16,28 @@ class NotificationManager {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  final tapped = ValueNotifier<AlertTarget?>(null);
+  bool _checkedLaunch = false;
+
+  void _open(String? payload) {
+    final target = AlertTarget.decode(payload);
+    if (target != null) tapped.value = target;
+  }
+
+  Future<void> checkLaunch() async {
+    if (_checkedLaunch) return;
+    _checkedLaunch = true;
+    try {
+      final launch =
+          await _notificationsPlugin.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true && tapped.value == null) {
+        _open(launch?.notificationResponse?.payload);
+      }
+    } catch (error) {
+      _checkedLaunch = false;
+      debugPrint('Launch notification unavailable: ${error.runtimeType}');
+    }
+  }
 
   // Monotonic id: DateTime.now().millisecond is 0-999 and repeats every
   // second, so two alerts close together (or a second apart) got the same id
@@ -56,6 +79,7 @@ class NotificationManager {
 
     final initialized = await _notificationsPlugin.initialize(
       initializationSettings,
+      onDidReceiveNotificationResponse: (response) => _open(response.payload),
     );
     // On iOS this result reports notification permission, not plugin setup.
     // With permission prompts disabled above, the native plugin returns false
@@ -83,6 +107,8 @@ class NotificationManager {
     required String deviceId,
     required String title,
     required String body,
+    String? eventId,
+    bool preview = false,
     SharedPreferences? preferences,
   }) async {
     final prefs = preferences ?? app.prefs;
@@ -119,16 +145,27 @@ class NotificationManager {
       title,
       body,
       details,
+      payload: preview ? null : AlertTarget(deviceId, eventId).encode(),
     );
   }
 
+  Future<void> showTestAlert(String deviceId) => _showDeviceAlert(
+    AlertKind.soundThreshold,
+    deviceId: deviceId,
+    title: 'Jack Jack test alert',
+    body: 'This is a test of your phone notifications.',
+    preview: true,
+  );
+
   Future<void> showThresholdAlert({
+    String? eventId,
     required String deviceId,
     required String deviceName,
     SharedPreferences? preferences,
   }) => _showDeviceAlert(
     AlertKind.soundThreshold,
     deviceId: deviceId,
+    eventId: eventId,
     title: 'Sound Alert',
     body: 'Sound level exceeded on ${displayDeviceName(deviceName)}',
     preferences: preferences,
@@ -162,10 +199,12 @@ class NotificationManager {
     required String deviceId,
     required String deviceName,
     required int battery,
+    String? eventId,
     SharedPreferences? preferences,
   }) => _showDeviceAlert(
     AlertKind.lowBattery,
     deviceId: deviceId,
+    eventId: eventId,
     title: 'Low Battery',
     body: '${displayDeviceName(deviceName)} reports about $battery% battery',
     preferences: preferences,

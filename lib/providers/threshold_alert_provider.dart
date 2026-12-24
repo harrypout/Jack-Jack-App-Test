@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:jackjack/main.dart';
 import 'package:jackjack/providers/alert_clock_provider.dart';
-import 'package:jackjack/providers/last_recorded_alert_provider.dart';
 import 'package:jackjack/providers/notifications_provider.dart';
 import 'package:jackjack/providers/connected_devices_provider.dart';
 import 'package:jackjack/services/alert_recorder.dart';
@@ -22,7 +21,13 @@ class ThresholdAlert extends _$ThresholdAlert {
   @override
   void build() {
     _disposed = false;
-    _recorder = AlertRecorder(prefs, now: ref.read(alertClockProvider));
+    _recorder = AlertRecorder(
+      prefs,
+      now: ref.read(alertClockProvider),
+      onHistoryRecovered: () {
+        if (!_disposed) ref.invalidate(notificationsProvider);
+      },
+    );
     for (final channel in [
       'thresholdAlert',
       'deviceDisconnected',
@@ -42,10 +47,6 @@ class ThresholdAlert extends _$ThresholdAlert {
                 }
                 if (event['handled'] == true) {
                   await ref.read(notificationsProvider.notifier).reload();
-                  if (!_disposed && channel == 'thresholdAlert') {
-                    ref.read(lastRecordedAlertProvider(id).notifier).state =
-                        DateTime.tryParse(event['createdAt'] as String? ?? '');
-                  }
                   return;
                 }
                 // Compatibility with events emitted by an older service while the app
@@ -99,7 +100,6 @@ class ThresholdAlert extends _$ThresholdAlert {
     try {
       final event = await _recorder.sound(id, name, flag);
       if (_disposed || event == null) return;
-      ref.read(lastRecordedAlertProvider(id).notifier).state = event.createdAt;
       ref.invalidate(notificationsProvider);
     } catch (error) {
       debugPrint('Alert delivery failed: $error');
@@ -114,6 +114,8 @@ class ThresholdAlert extends _$ThresholdAlert {
       debugPrint('Battery alert failed: $error');
     }
   }
+
+  Future<void> forget(String id) => _recorder.forget(id);
 
   Future<void> drain() => _recorder.drain();
 

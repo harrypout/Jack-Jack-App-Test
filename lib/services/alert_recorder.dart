@@ -22,9 +22,95 @@ class AlertRecorder {
     this.preferences, {
     DateTime Function()? now,
     this.reloadBeforeEvent = false,
+    this.onHistoryRecovered,
   }) : now = now ?? DateTime.now;
 
-  Future<void> drain() => _pending;
+  // Keep reservations even when the platform store rejects a write. The
+  // serialized queue prevents two callbacks from claiming the same event.
+  final _unsaved = <String, Object?>{};
+  final _history = <String, NotificationSF>{};
+  String? _historyGeneration;
+  final VoidCallback? onHistoryRecovered;
+  Future<void> drain() => _serialize(() async => null);
+
+  Future<void> forget(String id) => _serialize(() async {
+    _unsaved.removeWhere((key, _) => key.endsWith('_$id'));
+    return null;
+  });
+
+  T? _read<T>(String key, T? Function(String) get) =>
+      _unsaved.containsKey(key) ? _unsaved[key] as T? : get(key);
+
+  Future<bool> _write(String key, Object? value) async {
+    try {
+      final write = switch (value) {
+        null => preferences.remove(key),
+        bool flag => preferences.setBool(key, flag),
+        String text => preferences.setString(key, text),
+        _ => throw ArgumentError.value(value),
+      };
+      return await write.timeout(const Duration(seconds: 2));
+    } catch (error) {
+      debugPrint('Alert state write failed: ${error.runtimeType}');
+      return false;
+    }
+  }
+
+  Future<void> _save(String key, Object? value) async {
+    if (await _write(key, value)) {
+      _unsaved.remove(key);
+    } else {
+      _unsaved[key] = value;
+    }
+  }
+
+  // History failures do not consume a notification or stop monitoring. Retry
+  // only persistence, with the original IDs, on subsequent packets and handoff.
+  Future<void> _flush([NotificationSF? event]) async {
+    // A pending retry must not resurrect a history cleared by the user.
+    final generation = preferences.getString('historyGeneration');
+    if (generation != _historyGeneration) {
+      _history.clear();
+      _historyGeneration = generation;
+    }
+    final retrying = _history.isNotEmpty;
+    if (event != null) {
+      _history[event.id] = event;
+      if (_history.length > 1000) _history.remove(_history.keys.first);
+    }
+    if (_history.isNotEmpty) {
+      var saved = false;
+      try {
+        saved = await NotificationHistory.addAll(
+          preferences,
+          _history.values,
+          now: now(),
+        ).timeout(const Duration(seconds: 2));
+      } catch (error) {
+        debugPrint('Alert history unavailable: ${error.runtimeType}');
+      }
+      if (saved) _history.clear();
+      if (!saved || preferences.getBool('history_save_error') == true) {
+        await _write('history_save_error', saved ? null : true);
+      }
+    }
+    if (retrying && _history.isEmpty) onHistoryRecovered?.call();
+  }
+
+  Future<void> _record(
+    NotificationSF event,
+    Future<void>? presentation,
+    Map<String, Object?> changes,
+  ) async {
+    // Start the phone call before waiting for any storage operation.
+    final pending = {..._unsaved, ...changes};
+    await Future.wait([
+      if (presentation != null) presentation,
+      for (final entry in pending.entries) _save(entry.key, entry.value),
+      _flush(event),
+    ]);
+  }
+
   Future<void> refresh() async {
     await _serialize(() async {
       await preferences.reload();
@@ -35,13 +121,10 @@ class AlertRecorder {
   Future<void> _deliver(Future<void> Function() show) async {
     try {
       await show();
-      await preferences.remove('notification_delivery_error');
+      await _write('notification_delivery_error', null);
     } catch (error) {
       // History remains available even if the operating system rejects delivery.
-      await preferences.setString(
-        'notification_delivery_error',
-        error.toString(),
-      );
+      await _write('notification_delivery_error', error.toString());
       debugPrint('Phone notification failed: $error');
     }
   }
@@ -66,104 +149,118 @@ class AlertRecorder {
   ) {
     final result = _pending.then((_) async {
       if (reloadBeforeEvent) await preferences.reload();
-      return action();
+      final event = await action();
+      if (event == null) {
+        await Future.wait([
+          if (_history.isNotEmpty) _flush(),
+          for (final entry in _unsaved.entries.toList())
+            _save(entry.key, entry.value),
+        ]);
+      }
+      return event;
     });
     _pending = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return result;
   }
 
-  Future<void> _showSoundAlert(String id, String name) => _deliver(
-    () => NotificationManager.instance.showThresholdAlert(
-      deviceId: id,
-      deviceName: name,
-      preferences: preferences,
-    ),
-  );
+  Future<void> _showSoundAlert(String id, String name, String? eventId) =>
+      _deliver(
+        () => NotificationManager.instance.showThresholdAlert(
+          deviceId: id,
+          deviceName: name,
+          eventId: eventId,
+          preferences: preferences,
+        ),
+      );
 
-  Future<NotificationSF?> sound(
-    String id,
-    String name,
-    int flag,
-  ) => _serialize(() async {
-    if ((flag != 0 && flag != 1) || !_allowed(id)) return null;
-    final windowKey = 'alert_window_$id';
-    if (flag == 0) {
-      await preferences.remove(windowKey);
-      return null;
-    }
+  Future<NotificationSF?> sound(String id, String name, int flag) =>
+      _serialize(() async {
+        if ((flag != 0 && flag != 1) || !_allowed(id)) return null;
+        final windowKey = 'alert_window_$id';
+        if (flag == 0) {
+          await _save(windowKey, null);
+          return null;
+        }
 
-    final time = now();
-    final settings = AlertSettings(preferences);
-    final window = _SoundAlertWindow.decode(preferences.getString(windowKey));
-    if (window != null && window.isActive(time, _windowRecoveryAge)) {
-      final nextReminder = window.nextReminder;
-      if (nextReminder == null) return null;
-      if (!settings.repeatAlerts ||
-          !settings.canNotify(AlertKind.soundThreshold, id)) {
-        await preferences.setString(
-          windowKey,
-          _SoundAlertWindow(window.start).encode(),
+        final time = now();
+        final settings = AlertSettings(preferences);
+        final window = _SoundAlertWindow.decode(
+          _read(windowKey, preferences.getString),
         );
-      } else if (!time.isBefore(nextReminder)) {
-        // Count before presentation so an uncertain OS response cannot
-        // cause a duplicate during the next BLE callback or handoff.
-        await preferences.setString(
-          windowKey,
-          _SoundAlertWindow(
-            window.start,
-            reminders: window.reminders - 1,
-            lastNotice: time,
-          ).encode(),
+        if (window != null && window.isActive(time, _windowRecoveryAge)) {
+          final nextReminder = window.nextReminder;
+          if (nextReminder == null) return null;
+          if (!settings.repeatAlerts ||
+              !settings.canNotify(AlertKind.soundThreshold, id)) {
+            await _save(windowKey, _SoundAlertWindow(window.start).encode());
+          } else if (!time.isBefore(nextReminder)) {
+            // Count before presentation so an uncertain OS response cannot
+            // cause a duplicate during the next BLE callback or handoff.
+            await _save(
+              windowKey,
+              _SoundAlertWindow(
+                window.start,
+                eventId: window.eventId,
+                reminders: window.reminders - 1,
+                lastNotice: time,
+              ).encode(),
+            );
+            if (_allowed(id)) {
+              await _showSoundAlert(id, _name(id, name), window.eventId);
+            }
+          }
+          return null;
+        }
+
+        final lastKey = 'last_alert_$id';
+        final last = DateTime.tryParse(
+          _read(lastKey, preferences.getString) ?? '',
         );
-        if (_allowed(id)) await _showSoundAlert(id, _name(id, name));
-      }
-      return null;
-    }
+        if (last != null &&
+            !time.isBefore(last) &&
+            time.difference(last) < settings.notificationTimeout) {
+          await _save(windowKey, _SoundAlertWindow(time).encode());
+          return null;
+        }
 
-    final lastKey = 'last_alert_$id';
-    final last = DateTime.tryParse(preferences.getString(lastKey) ?? '');
-    if (last != null &&
-        !time.isBefore(last) &&
-        time.difference(last) < settings.notificationTimeout) {
-      await preferences.setString(windowKey, _SoundAlertWindow(time).encode());
-      return null;
-    }
-
-    final event = NotificationSF(
-      deviceId: id,
-      device: _name(id, name),
-      value: 1,
-      createdAt: time,
-    );
-    if (!await NotificationHistory.add(preferences, event, now: time)) {
-      throw StateError('Could not save alert');
-    }
-    final canNotify = settings.canNotify(AlertKind.soundThreshold, id);
-    await preferences.setString(
-      windowKey,
-      _SoundAlertWindow(
-        time,
-        reminders:
-            canNotify && settings.repeatAlerts
-                ? AlertSettings.reminderCount
-                : 0,
-        lastNotice: time,
-      ).encode(),
-    );
-    await preferences.setString(lastKey, time.toIso8601String());
-    if (_allowed(id) && canNotify) await _showSoundAlert(id, event.device);
-    return event;
-  });
+        final event = NotificationSF(
+          deviceId: id,
+          device: _name(id, name),
+          value: 1,
+          createdAt: time,
+        );
+        final canNotify = settings.canNotify(AlertKind.soundThreshold, id);
+        await _record(
+          event,
+          canNotify && _allowed(id)
+              ? _showSoundAlert(id, event.device, event.id)
+              : null,
+          {
+            windowKey:
+                _SoundAlertWindow(
+                  time,
+                  eventId: event.id,
+                  reminders:
+                      canNotify && settings.repeatAlerts
+                          ? AlertSettings.reminderCount
+                          : 0,
+                  lastNotice: time,
+                ).encode(),
+            lastKey: time.toIso8601String(),
+          },
+        );
+        return event;
+      });
 
   Future<NotificationSF?> battery(String id, String name, int value) =>
       _serialize(() async {
         if (!_allowed(id) || value < 0 || value > 100) return null;
         final key = 'low_battery_$id';
         if (value >= 25) {
-          await preferences.remove(key);
+          await _save(key, null);
           return null;
         }
-        if (value >= 20 || preferences.getBool(key) == true) return null;
+        if (value >= 20 || _read(key, preferences.getBool) == true) return null;
         final time = now();
         final event = NotificationSF(
           deviceId: id,
@@ -172,21 +269,24 @@ class AlertRecorder {
           kind: 'battery',
           createdAt: time,
         );
-        if (!await NotificationHistory.add(preferences, event, now: time)) {
-          throw StateError('Could not save battery warning');
-        }
-        await preferences.setBool(key, true);
-        if (_allowed(id) &&
-            AlertSettings(preferences).canNotify(AlertKind.lowBattery, id)) {
-          await _deliver(
-            () => NotificationManager.instance.showLowBatteryAlert(
-              deviceId: id,
-              deviceName: event.device,
-              battery: value,
-              preferences: preferences,
-            ),
-          );
-        }
+        final enabled =
+            _allowed(id) &&
+            AlertSettings(preferences).canNotify(AlertKind.lowBattery, id);
+        await _record(
+          event,
+          enabled
+              ? _deliver(
+                () => NotificationManager.instance.showLowBatteryAlert(
+                  deviceId: id,
+                  deviceName: event.device,
+                  battery: value,
+                  eventId: event.id,
+                  preferences: preferences,
+                ),
+              )
+              : null,
+          {key: true},
+        );
         return event;
       });
 }
@@ -196,9 +296,15 @@ class AlertRecorder {
 class _SoundAlertWindow {
   final DateTime start;
   final int reminders;
+  final String? eventId;
   final DateTime? lastNotice;
 
-  const _SoundAlertWindow(this.start, {this.reminders = 0, this.lastNotice});
+  const _SoundAlertWindow(
+    this.start, {
+    this.reminders = 0,
+    this.lastNotice,
+    this.eventId,
+  });
 
   DateTime? get nextReminder =>
       reminders > 0 ? lastNotice?.add(AlertSettings.repeatInterval) : null;
@@ -208,6 +314,7 @@ class _SoundAlertWindow {
 
   String encode() => jsonEncode({
     'start': start.toIso8601String(),
+    'eventId': eventId,
     'reminders': reminders,
     'lastNotice': lastNotice?.toIso8601String(),
   });
@@ -223,6 +330,7 @@ class _SoundAlertWindow {
       final lastNotice = data['lastNotice'] as String?;
       return _SoundAlertWindow(
         start,
+        eventId: data['eventId'] as String?,
         reminders: reminders.clamp(0, AlertSettings.reminderCount),
         lastNotice: lastNotice == null ? null : DateTime.tryParse(lastNotice),
       );

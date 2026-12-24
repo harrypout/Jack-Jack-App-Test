@@ -9,19 +9,84 @@ import 'package:jackjack/widgets/ble_background.dart';
 import 'package:jackjack/screens/settings/widgets/settings_selection.dart';
 import 'package:jackjack/widgets/ble_toggle.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:jackjack/providers/alert_status_provider.dart';
+import 'package:jackjack/providers/connected_devices_provider.dart';
+import 'package:jackjack/providers/selected_device_provider.dart';
+import 'package:jackjack/services/app_initializer.dart';
+import 'package:jackjack/services/device_name_manager.dart';
+import 'package:jackjack/utils/device_display_name.dart';
+import 'package:jackjack/utils/notification_manager.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../main.dart';
 
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   static const String id = 'settings_screen';
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool autoConnect = true;
+  bool _testing = false;
+
+  Future<void> _testAlert(String id) async {
+    if (_testing) return;
+    setState(() => _testing = true);
+    String? issue = ref.read(alertStatusProvider(id));
+    var showSettings = issue == null;
+    try {
+      if (issue == null) {
+        final allowed = await ref.read(phoneAlertsProvider.future);
+        if (!mounted) return;
+        if (allowed) {
+          issue = ref.read(alertStatusProvider(id));
+          if (issue == null) {
+            await NotificationManager.instance.showTestAlert(id);
+          } else {
+            showSettings = false;
+          }
+        } else {
+          issue = 'Allow notifications for Jack Jack in your phone settings.';
+        }
+      }
+    } catch (_) {
+      issue =
+          'Could not send the test alert. Check your phone settings and try again.';
+    }
+    if (!mounted) return;
+    setState(() => _testing = false);
+    await showDialog<void>(
+      context: context,
+      builder:
+          (dialog) => AlertDialog(
+            scrollable: true,
+            title: Text(
+              issue == null ? 'Did you hear it?' : 'Test alert unavailable',
+            ),
+            content: Text(
+              issue ??
+                  'If you didn’t hear the test, check notification sounds, volume, Silent Mode and Focus or Do Not Disturb.',
+            ),
+            actions: [
+              if (showSettings)
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialog);
+                    openAppSettings();
+                  },
+                  child: const Text('Phone settings'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('Done'),
+              ),
+            ],
+          ),
+    );
+  }
 
   @override
   void initState() {
@@ -39,6 +104,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }) {
     void save(bool enabled) {
       prefs.setBool(preference, enabled);
+      ref.invalidate(alertStatusProvider);
       setState(() {});
     }
 
@@ -57,6 +123,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final alerts = AlertSettings(prefs);
+    final selected = ref.watch(selectedDeviceProvider);
+    final device =
+        selected == null ? null : ref.watch(connectedDevicesProvider)[selected];
+    final name =
+        device == null
+            ? null
+            : displayDeviceName(
+              ref.watch(deviceNamesProvider)[selected] ?? device.device.name,
+            );
     return Scaffold(
       resizeToAvoidBottomInset: true,
       body: BLEBackground(
@@ -111,6 +186,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           section: 'Notifications',
                           accentDot: ColorManager.yellowDot,
                           children: [
+                            SettingsItem(
+                              assetName: 'sound',
+                              title: 'Send test alert',
+                              description:
+                                  name == null
+                                      ? 'Check your phone’s sound threshold notifications.'
+                                      : 'Check sound threshold notifications for $name.',
+                              iconColor: ColorManager.yellowIcon,
+                              onTap:
+                                  _testing
+                                      ? null
+                                      : () => _testAlert(
+                                        selected ?? 'phone-preview',
+                                      ),
+                            ),
                             for (final kind in AlertKind.values)
                               _alertSwitch(
                                 title: kind.label,
@@ -122,13 +212,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               preference: AlertSettings.repeatAlertsKey,
                               value: alerts.repeatAlerts,
                               description:
-                                  'Send up to 3 notifications per sound event, about 15 seconds apart.',
+                                  'Send up to 3 notifications about 15 seconds apart. Reminders refer to the original event, even if the room is quiet.',
                             ),
                             SettingsSelection<Duration>(
                               assetName: 'help',
                               title: 'Time between events',
                               description:
-                                  'Minimum gap between separate sound events from the same Jack Jack.',
+                                  'Minimum gap between separate alerts from one device. Some devices group sound into two-minute events.',
                               iconColor: ColorManager.yellowIcon,
                               options: AlertSettings.timeoutOptions,
                               value: alerts.notificationTimeout,

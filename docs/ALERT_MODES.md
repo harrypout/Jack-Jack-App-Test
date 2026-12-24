@@ -4,6 +4,14 @@ Settings has separate switches for sound threshold, device connected, device dis
 
 Turn off Silent Mode and check notification volume to hear alerts. The phone's notification permission and Focus settings also apply. On iOS, Apple-issued Critical Alerts entitlements and user authorization are required to play a notification sound through Silent Mode. [Apple's Critical Alerts documentation](https://developer.apple.com/documentation/usernotifications/unauthorizationoptions/criticalalert)
 
+## Checking your phone
+
+Choose the device on Home, then open **Settings → Send test alert**. This uses the normal sound threshold notification channel and its saved preferences. The test never enters history or starts the reminder timer. A successful request to the phone cannot confirm the alert was audible.
+
+Open an alert to select its saved device and see the reported event time separately from current sound. A forgotten device stays in history. The Home bell indicates unseen history, including new events after a relaunch.
+
+An eligible first notification is requested immediately. A failed history write is retried separately during the current session with the same event ID. A persistent storage failure can still cause missing history after restart.
+
 ## Sound threshold and reminders
 
 The firmware reports a two-minute sound event as a sequence of positive packets, followed by a zero when it ends. The app sends one phone notification and writes one history entry for each eligible event. **Repeat sound alerts** starts off. Turning it on adds up to two reminders, each on the first positive packet at least 15 seconds after the previous notification. The app sends up to three notifications total. A connection interruption or an end packet can stop the sequence early.

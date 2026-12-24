@@ -34,6 +34,7 @@ class GattClient extends ConnectionClient {
   ) {
     final id = characteristic.characteristicId.toString();
     subscriptions.add(id);
+    if (packets[id]?.isClosed == true) packets.remove(id);
     return packets.putIfAbsent(id, () => StreamController.broadcast()).stream;
   }
 }
@@ -66,6 +67,74 @@ void main() {
     await harness.flushEvents();
     return (container, ble);
   }
+
+  for (final clean in [true, false]) {
+    test(
+      'recover meter (clean close=$clean) without restarting alerts',
+      () async {
+        final (container, ble) = await connected();
+        final meter = configs.getSoundLevelUUIDS.characteristic;
+        final alerts = configs.thresholdAlertUUIDS.characteristic;
+        final values = <int>[];
+        final stream =
+            container
+                    .read(connectedDevicesProvider)[deviceA]!
+                    .getSoundLevel
+                    .data
+                as Stream<int>;
+        final subscription = stream.listen(values.add, onError: (Object _) {});
+        addTearDown(subscription.cancel);
+        if (clean) {
+          await ble.packets[meter]!.close();
+        } else {
+          ble.packets[meter]!.addError(StateError('lost'));
+        }
+        ble.packets[alerts]!.add([1]);
+        await harness.flushEvents();
+        expect(harness.history(container), hasLength(1));
+        await Future<void>.delayed(const Duration(milliseconds: 650));
+        ble.packets[meter]!.add([52, 0]);
+        await harness.flushEvents();
+        expect(values, [52]);
+        expect(ble.sessions, hasLength(1));
+        expect(ble.subscriptions.where((id) => id == meter), hasLength(2));
+        expect(ble.subscriptions.where((id) => id == alerts), hasLength(1));
+        await container.read(connectedDevicesProvider.notifier).suspend();
+      },
+    );
+  }
+  test(
+    'routine handoff is quiet and a genuine link loss still alerts',
+    () async {
+      final (container, ble) = await connected();
+      final manager = container.read(connectedDevicesProvider.notifier);
+      expect(manager.monitoredIds, [deviceA]);
+      await manager.suspend();
+      await manager.resume();
+      await harness.flushEvents();
+      ble.emit(DeviceConnectionState.connected);
+      await harness.flushEvents();
+      expect(harness.shownNotifications, hasLength(1));
+      ble.emit(DeviceConnectionState.disconnected);
+      await harness.flushEvents();
+      expect(
+        harness.shownNotifications.last['body'],
+        contains('was disconnected'),
+      );
+      expect(manager.monitoredIds, isEmpty);
+      await manager.suspend();
+      await manager.resume();
+      await harness.flushEvents();
+      ble.emit(DeviceConnectionState.connected);
+      await harness.flushEvents();
+      expect(harness.shownNotifications, hasLength(3));
+      expect(
+        harness.shownNotifications.last['body'],
+        contains('was connected'),
+      );
+      await manager.suspend();
+    },
+  );
 
   test(
     'JJ-02: provider owns one connection and supplies live alert and meter subscriptions',

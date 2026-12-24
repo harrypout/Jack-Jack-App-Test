@@ -1,6 +1,6 @@
 # TestFlight upload walkthrough
 
-Updated 3 December 2026. Apple made **1.0.2 (6)** available on TestFlight on 22 September. Check its current availability when retesting discovery. The current source needs a fresh archive for Repeat alerts and the December changes. See [alert modes](ALERT_MODES.md) and [device acceptance](DEVICE_ACCEPTANCE.md).
+Apple acknowledged delivery of **1.0.2 (7)** on 4 December 2026. **1.0.2 (8)** is the monitoring and Home update. Confirm processing and tester access in App Store Connect before marking any new build available.
 
 ## Current candidate
 
@@ -10,7 +10,7 @@ Updated 3 December 2026. Apple made **1.0.2 (6)** available on TestFlight on 22 
 - Flutter: **3.41.4**; retain `pubspec.lock`, `ios/Podfile.lock`, `Gemfile.lock` and the existing BLE/SwiftProtobuf pins. Use Ruby 3.4.4 with the pinned CocoaPods/JSON tools through Bundler.
 - Run the full [validation gate](TESTING.md) on the exact source for the next archive. For the Xcode 27 check, run **Validate Jack Jack** with the `xcode-27` runner option.
 - The local `.env` contains real BLE identifiers. All six active service/characteristic pairs match both supplied August firmware source variants. It is ignored by Git.
-- Current source version is **1.0.2+6**. Build 6 is already used. The new source targets **iOS 15 or later** and adopts `UIScene`.
+- Current source version is **1.0.2+8**. Target **iOS 15 or later** with `UIScene`.
 - Harry confirmed the app identity is **`com.jackjack`**. The build 6 archive prepared on 22 September uses that identifier and **Jack Jack Pty Ltd / L9MCWXCMY7**. Preserve this identity for the next build.
 - The older Jack Jack is recognised by the app. Record its build and verify connection and alerts, then retry the newer unit with the same phone and app build.
 
@@ -32,7 +32,7 @@ Build the TestFlight archive from this working folder with the real `.env`. Pres
 
 ## 3. Set the version and signing
 
-Update `version:` in `pubspec.yaml` after confirming Apple's build history. If **1.0.2 (6)** is still the latest upload, **1.0.2+7** is the next candidate. Confirm the intended marketing version and that the build number is available before archiving.
+Check the existing Apple build history before archiving. For later builds, increment the build number in `pubspec.yaml` and retain the marketing version unless a version change is planned.
 
 Open `/Users/Harry/Projects/jackjack/ios/Runner.xcworkspace` in Xcode. Select the **Runner app target → Signing & Capabilities**, enable automatic signing, and use the verified bundle ID and **Jack Jack Pty Ltd** team for the app's build configurations. Resolve any account sign-in prompt in Xcode's **Settings → Accounts**. Keep credentials out of the repository and chat.
 
@@ -68,7 +68,7 @@ Add the build to the intended existing tester group and add the notes below. Ext
 
 ## What to Test
 
-The next build separates Bluetooth discovery from phone-alert setup. It adds the Repeat alerts setting and migrates iOS startup to `UIScene`.
+This build keeps the existing device controls and adds a device picker above the meter. Use the dots beside the selected name or expand a device and choose **Manage device** for Rename and Forget. Tap **Settings → Send test alert** to check phone sound. The test uses your current settings and leaves history and repeat timing alone.
 
 Please check:
 
@@ -79,6 +79,8 @@ Please check:
 5. Check meter rise/fall, missing-reading state, battery refresh and two-device selection where hardware is available.
 6. Rename and forget a disconnected device from **Manage device**. Verify the name persists and the forgotten device stays out of the saved list after relaunch.
 7. Check the four notification switches and fixed sounds. Compare sound with Silent Mode off and on.
+8. With two rooms, open a notification and a saved event from the other room. Check the room, event time and live level. Try a forgotten device and confirm the app stays in history.
+9. Check the unread dot clears after opening history. Relaunch and confirm each room’s last sound alert is restored. Try larger text and a long room name.
 
 Record the app build, iPhone/iOS version, Jack Jack microphone and exact installed firmware, together with actual results, in [DEVICE_ACCEPTANCE.md](DEVICE_ACCEPTANCE.md). Complete its longer overnight, permission and interruption checks before broader release sign-off.
 

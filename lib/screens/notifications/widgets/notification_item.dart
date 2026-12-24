@@ -20,7 +20,7 @@ class NotificationItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      height: 75,
+      constraints: const BoxConstraints(minHeight: 75),
       padding: const EdgeInsets.all(14),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -54,29 +54,22 @@ class NotificationItem extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                Wrap(
+                  spacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
-                      child: Row(
-                        spacing: 8,
-                        children: [
-                          Text(
-                            item.kind == 'battery'
-                                ? 'Low Battery'
-                                : 'Threshold Exceeded!',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                              color: ColorManager.primaryText,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (readTime.isBefore(item.createdAt))
-                            BLEPill(color: ColorManager.error),
-                        ],
+                    Text(
+                      item.kind == 'battery'
+                          ? 'Low Battery'
+                          : 'Threshold Exceeded!',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        color: ColorManager.primaryText,
                       ),
                     ),
+                    if (readTime.isBefore(item.createdAt))
+                      BLEPill(color: ColorManager.error),
                     Text(
                       timeago.format(item.createdAt),
                       style: TextStyle(

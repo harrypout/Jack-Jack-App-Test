@@ -43,12 +43,18 @@ class NotificationHistory {
     SharedPreferences preferences,
     NotificationSF event, {
     DateTime? now,
+  }) => addAll(preferences, [event], now: now);
+
+  static Future<bool> addAll(
+    SharedPreferences preferences,
+    Iterable<NotificationSF> events, {
+    DateTime? now,
   }) {
     final raw = preferences.getStringList('notifications') ?? [];
     final records = read(
       preferences,
       now: now,
-      rawRecords: [...raw, event.toString()],
+      rawRecords: [...raw, ...events.map((event) => event.toString())],
     );
     return preferences.setStringList(
       'notifications',

@@ -1,6 +1,6 @@
 # Testing Jack Jack
 
-Updated 3 December 2026. The full gate passed all 138 Dart tests, including Rename and Forget with Bluetooth off, the four notification switches and three-notification timing. The suite also verifies the 30-day history cutoff and discovery during phone-alert setup.
+The 1.0.2 (8) candidate passed 158 Flutter tests. These include storage failures during alerts, meter recovery, background handoffs, device-specific notification taps, history persistence, test alerts and switching rooms. The Home widget tests exercise 320 × 568 screens, 200% text, landscape, denied permissions and renaming with the keyboard open. The nine existing analyzer notices are confined to the unused audio player and platform-channel helper.
 
 The simulator build and three native tests passed with Xcode 26.3 on an iOS 26.3 simulator. The tests verify that each fixed WAV is readable in the app bundle, that the scene launches and that the native notification plugin initialises. The Xcode 27 run is pending.
 
@@ -67,7 +67,13 @@ The full app analyzer still reports legacy notices in unused/deferred audio and 
 
 Use the requested TestFlight candidate to complete [DEVICE_ACCEPTANCE.md](DEVICE_ACCEPTANCE.md) before broader release sign-off. Confirm actual app version/build/signing, real BLE UUIDs, exact firmware hash, microphone and board. Test screen lock, overnight monitoring, interruptions, range loss/return, Bluetooth toggles, app resume, two devices and notification settings. Record system termination and user force-quit separately.
 
-Build 1.0.2 (6) reached TestFlight on 22 September. Harry reports that the older Jack Jack is recognised. Record the exact build and retest the newer unit for discovery, connection and alerts.
+Apple acknowledged delivery of 1.0.2 (7) on 4 December. Harry reports that the older Jack Jack is recognised. Record the exact build and retest the newer unit for discovery, connection and alerts.
+
+## Android readiness
+
+The workflow compiles a debug APK with synthetic BLE identifiers. For phone testing, build a local APK with the verified device identifiers. The Gradle release configuration currently uses debug signing. Check ownership of the existing Android app and its upload key before configuring a distribution build. Keep credentials and keystores out of source control.
+
+On a Pixel and a Samsung device, test Nearby Devices, notification permission and older Android location permission where applicable. Check the connected-device service, notification channel sound and vibration, background and foreground transitions, battery saver, overnight screen lock, range loss and return, renamed devices and two-device selection. Verify that tapping an alert opens the right room from a cold start and with the app running. A routine foreground transition should be quiet. A real loss should alert once and a genuine recovery should alert once.
 
 ## Build 6 regression evidence
 

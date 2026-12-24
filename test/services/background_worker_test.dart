@@ -80,6 +80,23 @@ void main() {
   }
 
   test(
+    'a disconnected device is omitted from the handoff so its recovery alerts',
+    () async {
+      final (worker, ble) = await start();
+      ble.emit(DeviceConnectionState.disconnected);
+      await harness.flushEvents();
+      worker.command('release', 'return');
+      await harness.flushEvents();
+      final response =
+          worker.events.singleWhere((e) => e.$2?['requestId'] == 'return').$2!;
+      expect(response['monitoredIds'], isEmpty);
+      expect(
+        harness.shownNotifications.single['body'],
+        contains('was disconnected'),
+      );
+    },
+  );
+  test(
     'JJ-01: background worker delivers and persists alerts without foreground listeners',
     () async {
       final (worker, ble) = await start();

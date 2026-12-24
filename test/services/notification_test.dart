@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jackjack/main.dart' as app;
+import 'package:jackjack/models/alert_target.dart';
 import 'package:jackjack/services/alert_settings.dart';
 import 'package:jackjack/utils/notification_manager.dart';
 import '../support/app_test_harness.dart';
@@ -12,6 +13,54 @@ void main() {
   Future<void> alert(String device) => NotificationManager.instance
       .showThresholdAlert(deviceId: device, deviceName: device);
 
+  test(
+    'test alerts use the normal channel without adding history or a cooldown',
+    () async {
+      await NotificationManager.instance.showTestAlert(deviceA);
+      final shown = harness.shownNotifications.single;
+      expect(shown['title'], contains('test alert'));
+      expect(
+        (shown['platformSpecifics'] as Map)['sound'],
+        'jackjack_sound_threshold.wav',
+      );
+      expect(AlertTarget.decode(shown['payload'] as String?), isNull);
+      expect(app.prefs.getStringList('notifications'), isNull);
+      expect(app.prefs.getString('alert_window_$deviceA'), isNull);
+      await app.prefs.setBool(AlertKind.soundThreshold.preferenceKey, false);
+      await NotificationManager.instance.showTestAlert(deviceA);
+      expect(harness.shownNotifications, hasLength(1));
+    },
+  );
+  test(
+    'sound, battery and connection taps carry the device identity',
+    () async {
+      final manager = NotificationManager.instance;
+      await manager.showThresholdAlert(
+        deviceId: deviceA,
+        deviceName: 'Room',
+        eventId: 'alert-a',
+      );
+      await manager.showLowBatteryAlert(
+        deviceId: deviceB,
+        deviceName: 'Room',
+        battery: 12,
+        eventId: 'alert-b',
+      );
+      await manager.showDisconnectionAlert(
+        deviceId: deviceA,
+        deviceName: 'Room',
+      );
+      final routes =
+          harness.shownNotifications
+              .map((n) => AlertTarget.decode(n['payload'] as String?))
+              .toList();
+      expect(routes.map((r) => r?.deviceId), [deviceA, deviceB, deviceA]);
+      expect(routes.map((r) => r?.eventId), ['alert-a', 'alert-b', null]);
+      for (final payload in [null, '', 'legacy', '[]', '{"device":42}']) {
+        expect(AlertTarget.decode(payload), isNull);
+      }
+    },
+  );
   for (final result in [false, null]) {
     test('Android still reports initialization failure for $result', () async {
       AndroidFlutterLocalNotificationsPlugin.registerWith();

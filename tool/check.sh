@@ -34,7 +34,11 @@ meter_sources=(
   lib/widgets/ble_gauge.dart
   lib/utils/status_colors.dart
   lib/providers/last_recorded_alert_provider.dart
-  lib/screens/home/widgets/selected_device_widget.dart
+  lib/models/alert_target.dart
+  lib/screens/home
+  lib/screens/notifications
+  lib/widgets/ble_bottom_sheet.dart
+  lib/widgets/ble_home_screen_device.dart
   lib/screens/pairing/pairing_screen.dart
   lib/screens/pairing/pods/available_devices.dart
   lib/screens/settings

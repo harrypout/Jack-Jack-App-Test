@@ -1,4 +1,13 @@
+import 'dart:async';
+import 'package:jackjack/main.dart';
+import 'package:jackjack/providers/connected_devices_provider.dart';
 import 'package:jackjack/providers/navigation_provider.dart';
+import 'package:jackjack/providers/notifications_provider.dart';
+import 'package:jackjack/providers/selected_device_provider.dart';
+import 'package:jackjack/screens/notifications/notification_screen.dart';
+import 'package:jackjack/screens/pairing/pods/available_devices.dart';
+import 'package:jackjack/services/app_initializer.dart';
+import 'package:jackjack/utils/notification_manager.dart';
 import 'package:jackjack/utils/platform_channel_manager.dart';
 import 'package:jackjack/screens/home/home_screen.dart';
 import 'package:jackjack/screens/pairing/pairing_screen.dart';
@@ -18,6 +27,81 @@ class BLEBottomBar extends ConsumerStatefulWidget {
 }
 
 class _BLEBottomBarState extends ConsumerState<BLEBottomBar> {
+  final _alerts = NotificationManager.instance;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _alerts.tapped.addListener(_onTap);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      if (_alerts.tapped.value != null) _onTap();
+      await _alerts.checkLaunch();
+    });
+  }
+
+  @override
+  void dispose() {
+    _alerts.tapped.removeListener(_onTap);
+    super.dispose();
+  }
+
+  void _onTap() {
+    final target = _alerts.tapped.value;
+    if (target == null) return;
+    _alerts.tapped.value = null;
+    final request = ++_request;
+    final nav = Navigator.of(context);
+    final id = target.deviceId;
+    // The OS can deliver the tap before the saved devices have been restored.
+    unawaited(() async {
+      try {
+        if (!ref.read(connectedDevicesProvider).containsKey(id)) {
+          await ref.read(appInitializerProvider.future);
+          if (!mounted || request != _request) return;
+          final paired = ref.read(deviceManagerProvider).paired;
+          for (final device in paired) {
+            if (device.id == id && prefs.getBool('forgotten_$id') != true) {
+              await ref
+                  .read(connectedDevicesProvider.notifier)
+                  .getServices(device, shouldConnect: false);
+              break;
+            }
+          }
+        }
+        if (!mounted || request != _request) return;
+        if (prefs.getBool('forgotten_$id') != true &&
+            ref.read(connectedDevicesProvider).containsKey(id)) {
+          await ref.read(selectedDeviceProvider.notifier).setSelectedDevice(id);
+          if (!mounted || request != _request) return;
+          if (ref.read(selectedDeviceProvider) == id &&
+              ref.read(connectedDevicesProvider).containsKey(id)) {
+            ref.read(openedAlertProvider.notifier).state = target;
+            ref.read(navigationProvider.notifier).toggle(0);
+            nav.popUntil(
+              (route) =>
+                  route.isFirst || route.settings.name == BLEBottomBar.id,
+            );
+            return;
+          }
+        }
+      } catch (error) {
+        debugPrint('Could not open alert device: ${error.runtimeType}');
+      }
+      if (!mounted || request != _request) return;
+      // Never silently substitute the first available room.
+      nav.popUntil(
+        (route) => route.isFirst || route.settings.name == BLEBottomBar.id,
+      );
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const NotificationScreen(deviceUnavailable: true),
+        ),
+      );
+    }());
+  }
+
   @override
   Widget build(BuildContext context) {
     final selectedScreenIndex = ref.watch(navigationProvider);
