@@ -12,9 +12,10 @@ class BLEBottomSheet extends StatelessWidget {
     bool isScrollControlled = false,
   }) async {
     await showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: isScrollControlled,
-        builder: (BuildContext context) => bottomSheet);
+      context: context,
+      isScrollControlled: isScrollControlled,
+      builder: (BuildContext context) => bottomSheet,
+    );
   }
 
   @override
@@ -35,10 +36,12 @@ class BLEBottomSheet extends StatelessWidget {
               borderRadius: BorderRadius.circular(6),
             ),
           ),
-          SafeArea(
-            child: Container(
-              padding: EdgeInsets.all(ThemeManager.horizontalPadding),
-              child: child,
+          Flexible(
+            child: SafeArea(
+              child: Container(
+                padding: EdgeInsets.all(ThemeManager.horizontalPadding),
+                child: child,
+              ),
             ),
           ),
         ],

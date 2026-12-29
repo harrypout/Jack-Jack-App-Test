@@ -1,13 +1,54 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:jackjack/main.dart' as app;
+import 'package:jackjack/providers/last_recorded_alert_provider.dart';
 import 'package:jackjack/models/notification_sf.dart';
 import 'package:jackjack/providers/notifications_provider.dart';
 import '../support/app_test_harness.dart';
 
 void main() {
   final harness = AppTestHarness()..install();
-  NotificationSF event(String id, {DateTime? time}) =>
-      NotificationSF(id: id, device: 'Nursery', value: 1, createdAt: time);
+  NotificationSF event(String id, {DateTime? time}) => NotificationSF(
+    id: id,
+    device: 'Nursery',
+    value: 1,
+    createdAt: time ?? harness.now,
+  );
+
+  test(
+    'badge tracks viewed event IDs and last sound survives relaunch but not clear',
+    () async {
+      final first = harness.container();
+      final saved = first.read(notificationsProvider.notifier);
+      final sound = NotificationSF(
+        device: 'Nursery',
+        deviceId: deviceA,
+        value: 1,
+        createdAt: harness.now,
+      );
+      await saved.addNotification(sound);
+      expect(first.read(hasUnreadAlertsProvider), true);
+      await saved.markViewed();
+      expect(first.read(hasUnreadAlertsProvider), false);
+      final second = harness.container();
+      expect(second.read(hasUnreadAlertsProvider), false);
+      expect(second.read(lastRecordedAlertProvider(deviceA)), harness.now);
+      final history = second.read(notificationsProvider.notifier);
+      await history.addNotification(
+        NotificationSF(
+          device: 'Travel cot',
+          deviceId: deviceB,
+          kind: 'battery',
+          value: 14,
+          createdAt: harness.now,
+        ),
+      );
+      expect(second.read(hasUnreadAlertsProvider), true);
+      expect(second.read(lastRecordedAlertProvider(deviceB)), isNull);
+      await history.clearAll();
+      expect(second.read(lastRecordedAlertProvider(deviceA)), isNull);
+      expect(second.read(hasUnreadAlertsProvider), false);
+    },
+  );
 
   test('history starts empty on a new installation', () {
     expect(harness.history(harness.container()), isEmpty);
@@ -50,11 +91,11 @@ void main() {
   test('legacy records without a timestamp can still be read', () {
     final record = NotificationSF.fromJson({
       'id': 'old',
-      'device': 'Pebble',
+      'device': 'Jack Jack',
       'value': 1,
     });
     expect(record.id, 'old');
-    expect(record.device, 'Pebble');
+    expect(record.device, 'Jack Jack');
     expect(record.createdAt, isA<DateTime>());
   });
   test('JJ-14: one malformed record does not hide valid history', () async {
@@ -83,22 +124,25 @@ void main() {
     expect(app.prefs.getStringList('notifications'), hasLength(1000));
   });
   test(
-    'JJ-14: history older than 30 days is removed while recent events remain',
+    'JJ-14: history expires just after the 30-day boundary on add and reload',
     () async {
-      final now = DateTime.now();
+      final cutoff = harness.now.subtract(const Duration(days: 30));
       await app.prefs.setStringList('notifications', [
         event(
           'expired',
-          time: now.subtract(const Duration(days: 35)),
+          time: cutoff.subtract(const Duration(microseconds: 1)),
         ).toString(),
-        event('recent', time: now.subtract(const Duration(days: 1))).toString(),
+        event('at cutoff', time: cutoff).toString(),
       ]);
       final container = harness.container();
-      container
-          .read(notificationsProvider.notifier)
-          .addNotification(event('new'));
-      expect(harness.history(container).map((e) => e.id), ['new', 'recent']);
+      final notifications = container.read(notificationsProvider.notifier);
+      await notifications.addNotification(event('new'));
+      expect(harness.history(container).map((e) => e.id), ['new', 'at cutoff']);
       expect(app.prefs.getStringList('notifications'), hasLength(2));
+      harness.now = harness.now.add(const Duration(microseconds: 1));
+      await notifications.reload();
+      expect(harness.history(container).map((e) => e.id), ['new']);
+      expect(app.prefs.getStringList('notifications'), hasLength(1));
     },
   );
 }

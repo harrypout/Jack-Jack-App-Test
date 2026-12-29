@@ -52,19 +52,19 @@ class BackgroundServiceManager {
 
   /// Listen first and repeat an idempotent request until the service is ready.
   /// A timeout never authorizes a second BLE owner to connect.
-  static Future<void> request(
+  static Future<Map<String, dynamic>> request(
     String command, [
     Map<String, dynamic> data = const {},
   ]) async {
-    if (!Platform.isAndroid) return;
+    if (!Platform.isAndroid) return {};
     final id = '${DateTime.now().microsecondsSinceEpoch}-${++_requestId}';
-    final completion = Completer<void>();
+    final completion = Completer<Map<String, dynamic>>();
     final listener = _service.on('monitorAck').listen((event) {
       if (event?['requestId'] != id || completion.isCompleted) return;
       if (event?['error'] != null) {
         completion.completeError(StateError(event!['error'].toString()));
       } else {
-        completion.complete();
+        completion.complete(event!);
       }
     });
     void send() => _service.invoke('monitorCommand', {
@@ -78,7 +78,7 @@ class BackgroundServiceManager {
     );
     send();
     try {
-      await completion.future.timeout(const Duration(seconds: 15));
+      return await completion.future.timeout(const Duration(seconds: 15));
     } finally {
       retry.cancel();
       await listener.cancel();
@@ -107,7 +107,8 @@ class BackgroundServiceManager {
     DartPluginRegistrant.ensureInitialized();
     final preferences = await SharedPreferences.getInstance();
     await EnvManager.getInstance();
-    await NotificationManager.instance.initializePlugin();
+    // Alert delivery initializes its own plugin when needed. Plugin errors
+    // should not stop the worker from recording alerts or releasing Bluetooth.
     await runWorker(
       service,
       preferences: preferences,
@@ -121,13 +122,19 @@ class BackgroundServiceManager {
     ServiceInstance service, {
     required SharedPreferences preferences,
     required FlutterReactiveBle ble,
+    DateTime Function()? now,
   }) async {
-    final recorder = AlertRecorder(preferences, reloadBeforeEvent: true);
+    final recorder = AlertRecorder(
+      preferences,
+      now: now,
+      reloadBeforeEvent: true,
+    );
     final sessions = <String, DeviceConnection>{};
     final devices = <String, BLEDevice>{};
     final alerts = <String, StreamSubscription<int>>{};
     final batteryBusy = <String>{};
     final ready = <String>{};
+    final announced = <String>{};
     final commands = <StreamSubscription>[];
     final completed = <String, Map<String, dynamic>>{};
     final queued = <String>{};
@@ -156,6 +163,7 @@ class BackgroundServiceManager {
     Future<void> remove(String id) async {
       await sessions.remove(id)?.stop();
       ready.remove(id);
+      announced.remove(id);
     }
 
     Future<void> release() async {
@@ -179,7 +187,7 @@ class BackgroundServiceManager {
         manufacturerData: Uint8List(0),
         rssi: 0,
       );
-      var previouslyReady = false;
+      // An acquired healthy device has already been announced by the UI.
       var notifyReconnection = false;
       final session = DeviceConnection(
         ble: ble,
@@ -230,6 +238,7 @@ class BackgroundServiceManager {
           final monitoring = phase == ConnectionPhase.monitoring;
           if (monitoring) {
             ready.add(id);
+            announced.add(id);
           } else {
             ready.remove(id);
           }
@@ -247,7 +256,7 @@ class BackgroundServiceManager {
                   }),
             );
           }
-          if (previouslyReady && phase == ConnectionPhase.retrying) {
+          if (phase == ConnectionPhase.retrying && announced.remove(id)) {
             notifyReconnection = true;
             unawaited(
               NotificationManager.instance
@@ -261,7 +270,6 @@ class BackgroundServiceManager {
                   }),
             );
           }
-          previouslyReady = monitoring;
           if (service is AndroidServiceInstance) {
             unawaited(
               service.setForegroundNotificationInfo(
@@ -301,10 +309,20 @@ class BackgroundServiceManager {
                 for (final old in sessions.keys.toList()) {
                   if (!requested.contains(old)) await remove(old);
                 }
+                final monitored =
+                    (event?['monitoredIds'] as List? ?? const [])
+                        .whereType<String>()
+                        .toSet();
                 for (final next in requested) {
-                  connect(next, names[next] ?? 'Pebble');
+                  if (!sessions.containsKey(next) && monitored.contains(next)) {
+                    announced.add(next);
+                  }
+                  connect(next, names[next] ?? 'Jack Jack');
                 }
               case 'release':
+                if (sessions.isNotEmpty) {
+                  result['monitoredIds'] = announced.toList();
+                }
                 await release();
               case 'ping':
                 break;

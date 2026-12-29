@@ -1,8 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:jackjack/providers/notifications_provider.dart';
 
-/// Session-local time of the last recorded threshold alert for a stable device
-/// ID. This is separate from the live sound reading and does not claim that a
-/// firmware latch is currently active or that monitoring is ready.
-final lastRecordedAlertProvider = StateProvider.family<DateTime?, String>(
-  (ref, deviceId) => null,
-);
+/// Derived from retained sound events so relaunch, background sync and clearing
+/// history all use the same source. A battery warning is never a sound event.
+final lastRecordedAlertProvider = Provider.family<DateTime?, String>((ref, id) {
+  for (final group in ref.watch(notificationsProvider)) {
+    for (final event in group.notifications) {
+      if (event.deviceId == id && event.kind == 'sound') return event.createdAt;
+    }
+  }
+  return null;
+});

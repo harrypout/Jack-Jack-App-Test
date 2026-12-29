@@ -117,11 +117,9 @@ class _BLEState extends ConsumerState<BLE> {
 
   @override
   Widget build(BuildContext context) {
-    // Trigger deferred initialization (permissions, notifications, background service)
     ref.watch(appInitializerProvider);
-
-    // These providers are safe to watch before init completes — they gate
-    // their BLE operations on appInitializerProvider state internally.
+    ref.watch(phoneAlertsProvider);
+    ref.watch(backgroundMonitoringSetupProvider);
     ref.watch(connectedDevicesTrackerProvider);
     ref.watch(deviceManagerProvider);
     ref.watch(periodicTaskServiceProvider);

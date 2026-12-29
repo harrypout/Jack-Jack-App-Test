@@ -14,30 +14,43 @@ class MonitoringReadiness extends ConsumerWidget {
     ref.watch(notificationsProvider);
     final init = ref.watch(appInitializerProvider);
     final bluetooth = ref.watch(bleStatusNotifierProvider);
+    final phoneAlerts = ref.watch(phoneAlertsProvider);
+    final background = ref.watch(backgroundMonitoringSetupProvider);
     final monitoringError = ref.watch(monitoringErrorProvider);
     final deliveryError =
         prefs.getString('notification_delivery_error') == null
             ? null
             : 'A phone notification could not be delivered. Check phone settings and retry setup.';
-    final message =
-        monitoringError ??
-        deliveryError ??
-        (init.hasError
-            ? 'Monitoring could not start. Retry setup.'
-            : init.isLoading
-            ? 'Checking monitoring permissions…'
-            : init.valueOrNull == InitPhase.bluetoothDenied ||
-                bluetooth == BleStatus.unauthorized
-            ? 'Bluetooth access is required to connect to your Pebble.'
+    final historyMessage =
+        prefs.getBool('history_save_error') == true
+            ? 'Alert history could not be saved. Check available phone storage.'
+            : null;
+    final bluetoothMessage =
+        init.hasError
+            ? 'Bluetooth setup could not start. Tap Retry to check again.'
+            : init.valueOrNull == false || bluetooth == BleStatus.unauthorized
+            ? 'Bluetooth access is required to connect to your Jack Jack.'
             : bluetooth == BleStatus.poweredOff
-            ? 'Turn on Bluetooth to connect to your Pebble.'
+            ? 'Turn on Bluetooth to connect to your Jack Jack.'
             : bluetooth == BleStatus.unsupported
             ? 'Bluetooth monitoring is unavailable on this phone.'
+            : init.valueOrNull != true
+            ? 'Checking Bluetooth permissions…'
             : bluetooth != BleStatus.ready
             ? 'Waiting for Bluetooth to become available…'
-            : init.valueOrNull == InitPhase.notificationsDenied
-            ? 'Phone notifications are off. Sound events will still appear in history while connected.'
-            : null);
+            : null;
+    final alertMessage =
+        phoneAlerts.hasError
+            ? 'Phone alerts could not start. Sound events still appear in history while connected.'
+            : phoneAlerts.valueOrNull == false
+            ? 'Phone notifications are off. Sound events still appear in history while connected.'
+            : deliveryError;
+    final message =
+        bluetoothMessage ??
+        monitoringError ??
+        (background.hasError
+            ? 'Background monitoring could not start. Keep Jack Jack open and tap Retry.'
+            : alertMessage ?? historyMessage);
     if (message == null) return const SizedBox.shrink();
     return Card(
       child: Padding(
@@ -51,8 +64,18 @@ class MonitoringReadiness extends ConsumerWidget {
                 children: [
                   TextButton(
                     onPressed: () async {
-                      await ref.read(appInitializerProvider.notifier).retry();
-                      AppLifecycleManager.active?.retry();
+                      final retryBluetooth = init.valueOrNull != true;
+                      if (retryBluetooth) {
+                        await ref.read(appInitializerProvider.notifier).retry();
+                      }
+                      if (!context.mounted) return;
+                      if (background.hasError) {
+                        ref.invalidate(backgroundMonitoringSetupProvider);
+                      }
+                      if (retryBluetooth || monitoringError != null) {
+                        AppLifecycleManager.active?.retry();
+                      }
+                      await ref.read(phoneAlertsProvider.notifier).retry();
                     },
                     child: const Text('Retry'),
                   ),

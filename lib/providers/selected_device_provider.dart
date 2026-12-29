@@ -19,6 +19,9 @@ class SelectedDevice extends _$SelectedDevice {
         final selected = next[state]!;
         if (!identical(previous?[state], selected) &&
             selected.setSoundLevel.qualifiedCharacteristic != null) {
+          selected.getSoundLevel.watchMeter(
+            () => selected.setSoundLevel.setValue(1),
+          );
           unawaited(
             selected.setSoundLevel.setValue(1).catchError((Object error) {
               debugPrint('Meter enable failed: $error');
@@ -29,6 +32,20 @@ class SelectedDevice extends _$SelectedDevice {
       }
       unawaited(setSelectedDevice(next.isEmpty ? null : next.keys.first));
     });
+    // Discovery can finish while onboarding is still visible. Select a saved
+    // device when Home first subscribes as well as on later map updates.
+    final initial = ref.read(connectedDevicesProvider).keys.firstOrNull;
+    if (initial != null) {
+      final revision = _revision;
+      scheduleMicrotask(() {
+        if (!_disposed &&
+            revision == _revision &&
+            state == null &&
+            ref.read(connectedDevicesProvider).containsKey(initial)) {
+          unawaited(setSelectedDevice(initial));
+        }
+      });
+    }
     return null;
   }
 
@@ -44,6 +61,7 @@ class SelectedDevice extends _$SelectedDevice {
       final next = devices[id];
       if (state == id) return;
       try {
+        previous?.getSoundLevel.watchMeter(null);
         await previous?.setSoundLevel.setValue(0);
       } catch (error) {
         debugPrint('Previous meter stream unavailable: $error');
@@ -53,6 +71,7 @@ class SelectedDevice extends _$SelectedDevice {
       if (_disposed || revision != _revision) return;
       state = id;
       try {
+        next?.getSoundLevel.watchMeter(() => next.setSoundLevel.setValue(1));
         await next?.setSoundLevel.setValue(1);
       } catch (error) {
         debugPrint('Selected meter stream unavailable: $error');

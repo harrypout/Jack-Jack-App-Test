@@ -6,6 +6,7 @@ import 'package:jackjack/main.dart';
 import 'package:jackjack/providers/connected_devices_provider.dart';
 import 'package:jackjack/providers/notifications_provider.dart';
 import 'package:jackjack/services/app_initializer.dart';
+import 'package:jackjack/services/device_name_manager.dart';
 import 'package:jackjack/services/background_service_manager.dart';
 import 'package:jackjack/screens/pairing/pods/available_devices.dart';
 
@@ -41,7 +42,10 @@ class AppLifecycleManager with WidgetsBindingObserver {
         if (background) {
           ref.read(deviceManagerProvider.notifier).stopScan();
           if (Platform.isAndroid &&
+              ref.read(appInitializerProvider).valueOrNull == true &&
               (prefs.getBool('backgroundMonitoring') ?? true)) {
+            await ref.read(backgroundMonitoringSetupProvider.future);
+            if (_disposed || !isInBackground) return;
             await BackgroundServiceManager.startService();
             if (_disposed || !isInBackground) return;
             final devices =
@@ -57,7 +61,15 @@ class AppLifecycleManager with WidgetsBindingObserver {
             await ref.read(connectedDevicesProvider.notifier).suspend();
             await BackgroundServiceManager.request('acquire', {
               'deviceIds': desired,
-              'deviceNames': {for (final id in desired) id: devices[id]!.name},
+              'deviceNames': {
+                for (final id in desired)
+                  id: DeviceNameManager.instance.getDisplayName(
+                    id,
+                    devices[id]!.name,
+                  ),
+              },
+              'monitoredIds':
+                  ref.read(connectedDevicesProvider.notifier).monitoredIds,
             });
           }
           // iOS keeps its main-engine Core Bluetooth subscriptions. Dart timers
@@ -65,7 +77,13 @@ class AppLifecycleManager with WidgetsBindingObserver {
         } else {
           if (Platform.isAndroid &&
               await BackgroundServiceManager.isServiceRunning()) {
-            await BackgroundServiceManager.request('release');
+            final result = await BackgroundServiceManager.request('release');
+            if (_disposed) return;
+            if (result['monitoredIds'] case final List ready) {
+              ref
+                  .read(connectedDevicesProvider.notifier)
+                  .applyHandoff(ready.whereType<String>());
+            }
           }
           if (_disposed) return;
           await ref.read(notificationsProvider.notifier).reload();
@@ -77,7 +95,12 @@ class AppLifecycleManager with WidgetsBindingObserver {
                 .retry(requestPermissions: false);
           }
           if (_disposed) return;
-          if (canUseBluetooth(ref.read(appInitializerProvider).valueOrNull)) {
+          unawaited(
+            ref
+                .read(phoneAlertsProvider.notifier)
+                .retry(requestPermissions: false),
+          );
+          if (ref.read(appInitializerProvider).valueOrNull == true) {
             await ref.read(connectedDevicesProvider.notifier).resume();
           } else {
             await ref.read(connectedDevicesProvider.notifier).suspend();

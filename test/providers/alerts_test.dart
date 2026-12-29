@@ -41,27 +41,25 @@ void main() {
     expect(harness.shownNotifications, hasLength(1));
   });
 
-  test(
-    'cooldown suppresses repeats before 15 seconds and accepts the boundary',
-    () async {
-      final container = harness.container();
-      container.read(thresholdAlertProvider);
-      harness.background.alert(deviceA);
-      await harness.flushEvents();
-      harness.now = harness.now.add(const Duration(milliseconds: 14999));
-      harness.background.alert(deviceA);
-      await harness.flushEvents();
-      expect(harness.history(container), hasLength(1));
-      harness.now = harness.now.add(const Duration(milliseconds: 1));
-      harness.background.alert(deviceA);
-      await harness.flushEvents();
-      expect(harness.history(container), hasLength(2));
-      expect(harness.shownNotifications, hasLength(2));
-    },
-  );
+  test('reminders wait 15 seconds and leave one history entry', () async {
+    await app.prefs.setBool('repeatAlerts', true);
+    final container = harness.container();
+    container.read(thresholdAlertProvider);
+    harness.background.alert(deviceA);
+    await harness.flushEvents();
+    harness.now = harness.now.add(const Duration(milliseconds: 14999));
+    harness.background.alert(deviceA);
+    await harness.flushEvents();
+    expect(harness.history(container), hasLength(1));
+    harness.now = harness.now.add(const Duration(milliseconds: 1));
+    harness.background.alert(deviceA);
+    await harness.flushEvents();
+    expect(harness.history(container), hasLength(1));
+    expect(harness.shownNotifications, hasLength(2));
+  });
 
   test(
-    'each Pebble has its own cooldown even when advertised names match',
+    'each Jack Jack has its own cooldown even when advertised names match',
     () async {
       final container = harness.container();
       container.read(thresholdAlertProvider);
@@ -95,8 +93,9 @@ void main() {
   );
 
   test(
-    'the selected repeat interval applies to a full firmware alert window',
+    'a full event sends at most three phone notifications and one history entry',
     () async {
+      await app.prefs.setBool('repeatAlerts', true);
       await app.prefs.setString('notificationTimeout', '30 seconds');
       final container = harness.container();
       container.read(thresholdAlertProvider);
@@ -106,8 +105,45 @@ void main() {
         harness.background.alert(deviceA);
         await harness.flushEvents();
       }
-      expect(harness.history(container), hasLength(4));
-      expect(harness.shownNotifications, hasLength(4));
+      expect(harness.history(container), hasLength(1));
+      expect(harness.shownNotifications, hasLength(3));
+    },
+  );
+
+  test(
+    'foreground GATT repeats off records once, then rearms for the next event',
+    () async {
+      await app.prefs.setBool('repeatAlerts', false);
+      final input = StreamController<int>.broadcast();
+      addTearDown(input.close);
+      final container = harness.container(
+        connected: FakeConnectedDevices({
+          deviceA: testDevice(alerts: input.stream),
+        }),
+      );
+      container.read(thresholdAlertProvider.notifier).setupDeviceAlert(deviceA);
+      final start = harness.now;
+      for (var second = 0; second < 120; second += 3) {
+        harness.now = start.add(Duration(seconds: second));
+        input.add(1);
+        await harness.flushEvents();
+      }
+      expect(harness.shownNotifications, hasLength(1));
+      expect(harness.history(container), hasLength(1));
+      expect(container.read(lastRecordedAlertProvider(deviceA)), start);
+      harness.now = start.add(const Duration(seconds: 120));
+      input.add(0);
+      await harness.flushEvents();
+      harness.now = start.add(const Duration(seconds: 123));
+      input.add(1);
+      await harness.flushEvents();
+      expect(harness.shownNotifications, hasLength(2));
+      expect(harness.history(container), hasLength(2));
+      expect(container.read(lastRecordedAlertProvider(deviceA)), harness.now);
+      await container
+          .read(connectedDevicesProvider.notifier)
+          .removeDevice(deviceA);
+      expect(app.prefs.containsKey('alert_window_$deviceA'), false);
     },
   );
 
@@ -139,6 +175,7 @@ void main() {
         try {
           connected.replace({deviceA: testDevice(alerts: input.stream)});
           alerts.setupAlerts();
+          if (cycle > 0) input.add(0);
           input.add(1);
           await harness.flushEvents();
           expect(harness.history(container), hasLength(cycle + 1));

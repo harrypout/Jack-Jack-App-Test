@@ -1,48 +1,92 @@
 import 'package:jackjack/screens/contact_us/contact_us_screen.dart';
+import 'package:jackjack/services/alert_settings.dart';
 import 'package:jackjack/screens/faq/faq_screen.dart';
 import 'package:jackjack/screens/settings/widgets/settings_item.dart';
 import 'package:jackjack/screens/settings/widgets/settings_section.dart';
 import 'package:jackjack/utils/color_manager.dart';
 import 'package:jackjack/utils/theme_manager.dart';
 import 'package:jackjack/widgets/ble_background.dart';
-import 'package:jackjack/widgets/ble_dropdown.dart';
+import 'package:jackjack/screens/settings/widgets/settings_selection.dart';
 import 'package:jackjack/widgets/ble_toggle.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:jackjack/providers/alert_status_provider.dart';
+import 'package:jackjack/providers/connected_devices_provider.dart';
+import 'package:jackjack/providers/selected_device_provider.dart';
+import 'package:jackjack/services/app_initializer.dart';
+import 'package:jackjack/services/device_name_manager.dart';
+import 'package:jackjack/utils/device_display_name.dart';
+import 'package:jackjack/utils/notification_manager.dart';
+import 'package:permission_handler/permission_handler.dart';
 import '../../main.dart';
 
-Map<String, String> notificationSoundOptions = {
-  "Default": "default",
-  "Level Up": "level_up",
-  "Ping": "ping",
-  "Stomachache": "stomachache_disconnected",
-  "Itemize": "itemize",
-  "Missile Alert": "missile_alert",
-};
-String get connectSound => prefs.getString("connectSound") ?? "Default";
-String get disconnectSound => prefs.getString("disconnectSound") ?? "Default";
-String get thresholdSound => prefs.getString("thresholdSound") ?? "Default";
-
-Map<String, Duration> notificationTimeoutOptions = {
-  "15 seconds": Duration(seconds: 15),
-  "30 seconds": Duration(seconds: 30),
-  "1 minute": Duration(minutes: 1),
-  "2 minutes": Duration(minutes: 2),
-};
-Duration get notificationTimeout {
-  String key = prefs.getString("notificationTimeout") ?? "15 seconds";
-  return notificationTimeoutOptions[key] ?? Duration(seconds: 15);
-}
-
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   static const String id = 'settings_screen';
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool autoConnect = true;
+  bool _testing = false;
+
+  Future<void> _testAlert(String id) async {
+    if (_testing) return;
+    setState(() => _testing = true);
+    String? issue = ref.read(alertStatusProvider(id));
+    var showSettings = issue == null;
+    try {
+      if (issue == null) {
+        final allowed = await ref.read(phoneAlertsProvider.future);
+        if (!mounted) return;
+        if (allowed) {
+          issue = ref.read(alertStatusProvider(id));
+          if (issue == null) {
+            await NotificationManager.instance.showTestAlert(id);
+          } else {
+            showSettings = false;
+          }
+        } else {
+          issue = 'Allow notifications for Jack Jack in your phone settings.';
+        }
+      }
+    } catch (_) {
+      issue =
+          'Could not send the test alert. Check your phone settings and try again.';
+    }
+    if (!mounted) return;
+    setState(() => _testing = false);
+    await showDialog<void>(
+      context: context,
+      builder:
+          (dialog) => AlertDialog(
+            scrollable: true,
+            title: Text(
+              issue == null ? 'Did you hear it?' : 'Test alert unavailable',
+            ),
+            content: Text(
+              issue ??
+                  'If you didn’t hear the test, check notification sounds, volume, Silent Mode and Focus or Do Not Disturb.',
+            ),
+            actions: [
+              if (showSettings)
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialog);
+                    openAppSettings();
+                  },
+                  child: const Text('Phone settings'),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const Text('Done'),
+              ),
+            ],
+          ),
+    );
+  }
 
   @override
   void initState() {
@@ -52,8 +96,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
   }
 
+  Widget _alertSwitch({
+    required String title,
+    required String preference,
+    required bool value,
+    String? description,
+  }) {
+    void save(bool enabled) {
+      prefs.setBool(preference, enabled);
+      ref.invalidate(alertStatusProvider);
+      setState(() {});
+    }
+
+    return MergeSemantics(
+      child: SettingsItem(
+        assetName: 'sound',
+        title: title,
+        description: description,
+        iconColor: ColorManager.yellowIcon,
+        trailing: BLEToggle(value: value, onChanged: save),
+        onTap: () => save(!value),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final alerts = AlertSettings(prefs);
+    final selected = ref.watch(selectedDeviceProvider);
+    final device =
+        selected == null ? null : ref.watch(connectedDevicesProvider)[selected];
+    final name =
+        device == null
+            ? null
+            : displayDeviceName(
+              ref.watch(deviceNamesProvider)[selected] ?? device.device.name,
+            );
     return Scaffold(
       resizeToAvoidBottomInset: true,
       body: BLEBackground(
@@ -102,124 +180,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 prefs.setBool("autoConnect", value);
                               },
                             ),
-                            SettingsItem(
-                              assetName: "help",
-                              title: "Notification Timeout",
-                              iconColor: ColorManager.sage,
-                              trailing: SizedBox(
-                                height: 38,
-                                // width: 150,
-                                child: DropdownWithMap(
-                                  hintText: "Select Timeout",
-                                  items: notificationTimeoutOptions,
-                                  initialSelection: notificationTimeout,
-                                  onSelected: (Duration? duration) {
-                                    if (duration != null) {
-                                      String key = notificationTimeoutOptions
-                                          .keys
-                                          .firstWhere(
-                                            (k) =>
-                                                notificationTimeoutOptions[k] ==
-                                                duration,
-                                          );
-                                      prefs.setString(
-                                        "notificationTimeout",
-                                        key,
-                                      );
-                                      setState(() {});
-                                    }
-                                  },
-                                  width: 125,
-                                ),
-                              ),
-                              onTap: () {},
-                            ),
                           ],
                         ),
                         SettingsSection(
-                          section: "Notification Sounds",
+                          section: 'Notifications',
                           accentDot: ColorManager.yellowDot,
                           children: [
                             SettingsItem(
-                              assetName: "sound",
-                              title: "Connect Sound",
+                              assetName: 'sound',
+                              title: 'Send test alert',
+                              description:
+                                  name == null
+                                      ? 'Check your phone’s sound threshold notifications.'
+                                      : 'Check sound threshold notifications for $name.',
                               iconColor: ColorManager.yellowIcon,
-                              trailing: SizedBox(
-                                height: 38,
-                                child: DropdownWithMap(
-                                  hintText: "Select Sound",
-                                  items: notificationSoundOptions,
-                                  initialSelection:
-                                      notificationSoundOptions[connectSound],
-                                  onSelected: (String? value) {
-                                    String key = notificationSoundOptions.keys
-                                        .firstWhere(
-                                          (k) =>
-                                              notificationSoundOptions[k] ==
-                                              value,
-                                          orElse: () => "Default",
-                                        );
-                                    prefs.setString("connectSound", key);
-                                    setState(() {});
-                                  },
-                                  width: 125,
-                                ),
+                              onTap:
+                                  _testing
+                                      ? null
+                                      : () => _testAlert(
+                                        selected ?? 'phone-preview',
+                                      ),
+                            ),
+                            for (final kind in AlertKind.values)
+                              _alertSwitch(
+                                title: kind.label,
+                                preference: kind.preferenceKey,
+                                value: alerts.enabled(kind),
                               ),
-                              onTap: () {},
+                            _alertSwitch(
+                              title: 'Repeat sound alerts',
+                              preference: AlertSettings.repeatAlertsKey,
+                              value: alerts.repeatAlerts,
+                              description:
+                                  'Send up to 3 notifications about 15 seconds apart. Reminders refer to the original event, even if the room is quiet.',
+                            ),
+                            SettingsSelection<Duration>(
+                              assetName: 'help',
+                              title: 'Time between events',
+                              description:
+                                  'Minimum gap between separate alerts from one device. Some devices group sound into two-minute events.',
+                              iconColor: ColorManager.yellowIcon,
+                              options: AlertSettings.timeoutOptions,
+                              value: alerts.notificationTimeout,
+                              onSelected: (duration) {
+                                if (duration == null) return;
+                                final choice = AlertSettings
+                                    .timeoutOptions
+                                    .entries
+                                    .firstWhere(
+                                      (entry) => entry.value == duration,
+                                    );
+                                prefs.setString(
+                                  AlertSettings.timeoutKey,
+                                  choice.key,
+                                );
+                                setState(() {});
+                              },
                             ),
                             SettingsItem(
-                              assetName: "sound",
-                              title: "Disconnect Sound",
+                              assetName: 'help',
+                              title: 'Phone notification settings',
+                              description:
+                                  'Turn off Silent Mode and check the notification volume to hear alerts. Focus or Do Not Disturb may also silence them.',
                               iconColor: ColorManager.yellowIcon,
-                              trailing: SizedBox(
-                                height: 38,
-                                child: DropdownWithMap(
-                                  hintText: "Select Sound",
-                                  items: notificationSoundOptions,
-                                  initialSelection:
-                                      notificationSoundOptions[disconnectSound],
-                                  onSelected: (String? value) {
-                                    String key = notificationSoundOptions.keys
-                                        .firstWhere(
-                                          (k) =>
-                                              notificationSoundOptions[k] ==
-                                              value,
-                                          orElse: () => "Default",
-                                        );
-                                    prefs.setString("disconnectSound", key);
-                                    setState(() {});
-                                  },
-                                  width: 125,
-                                ),
-                              ),
-                              onTap: () {},
-                            ),
-                            SettingsItem(
-                              assetName: "sound",
-                              title: "Threshold Sound",
-                              iconColor: ColorManager.yellowIcon,
-                              trailing: SizedBox(
-                                height: 38,
-                                child: DropdownWithMap(
-                                  hintText: "Select Sound",
-                                  items: notificationSoundOptions,
-                                  initialSelection:
-                                      notificationSoundOptions[thresholdSound],
-                                  onSelected: (String? value) {
-                                    String key = notificationSoundOptions.keys
-                                        .firstWhere(
-                                          (k) =>
-                                              notificationSoundOptions[k] ==
-                                              value,
-                                          orElse: () => "Default",
-                                        );
-                                    prefs.setString("thresholdSound", key);
-                                    setState(() {});
-                                  },
-                                  width: 125,
-                                ),
-                              ),
-                              onTap: () {},
+                              onTap: openAppSettings,
                             ),
                           ],
                         ),
@@ -262,7 +286,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                     applicationName: 'Jack Jack',
                                     children: [
                                       const Text(
-                                        'Bluetooth sound monitoring for your Pebble. Sound levels and alert history stay on your phone. For this test release, use TestFlight to view build details and send feedback.',
+                                        'Bluetooth sound monitoring for your Jack Jack. Sound levels and alert history stay on your phone. For this test release, use TestFlight to view build details and send feedback.',
                                       ),
                                     ],
                                   ),

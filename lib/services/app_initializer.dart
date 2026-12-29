@@ -9,16 +9,14 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 part 'app_initializer.g.dart';
 
-enum InitPhase { pending, bluetoothDenied, notificationsDenied, complete }
-
 class ReadinessChecks {
   final Future<bool> Function(bool request) bluetooth;
   final Future<bool> Function(bool request) notifications;
-  final Future<void> Function() initialize;
+  final Future<void> Function() initializeNotifications;
   ReadinessChecks({
     required this.bluetooth,
     required this.notifications,
-    required this.initialize,
+    required this.initializeNotifications,
   });
 }
 
@@ -30,33 +28,59 @@ final readinessChecksProvider = Provider<ReadinessChecks>(
             request
                 ? NotificationManager.instance.requestPermission()
                 : Permission.notification.isGranted,
-    initialize: () async {
-      await NotificationManager.instance.initializePlugin();
-      await BackgroundServiceManager.initialize();
-    },
+    initializeNotifications: NotificationManager.instance.initializePlugin,
   ),
 );
-bool canUseBluetooth(InitPhase? phase) =>
-    phase == InitPhase.complete || phase == InitPhase.notificationsDenied;
+
+final backgroundMonitoringSetupProvider = FutureProvider<void>((ref) async {
+  final bluetoothGranted = ref.watch(
+    appInitializerProvider.select((access) => access.valueOrNull == true),
+  );
+  if (!bluetoothGranted) return;
+  await BackgroundServiceManager.initialize();
+  await BackgroundServiceManager.startService();
+});
 
 @Riverpod(keepAlive: true)
 class AppInitializer extends _$AppInitializer {
   @override
-  Future<InitPhase> build() => _run(true);
-  Future<InitPhase> _run(bool request) async {
-    await PairedDevicesUUID.loadFromPrefs();
+  Future<bool> build() => _checkBluetooth(true);
+
+  Future<bool> _checkBluetooth(bool request) async {
     final checks = ref.read(readinessChecksProvider);
-    final bluetooth = await checks.bluetooth(request);
-    await checks.initialize();
-    final notifications = await checks.notifications(request);
-    if (!bluetooth) return InitPhase.bluetoothDenied;
-    await BackgroundServiceManager.startService();
-    return notifications ? InitPhase.complete : InitPhase.notificationsDenied;
+    await PairedDevicesUUID.loadFromPrefs();
+    return checks.bluetooth(request);
   }
 
   Future<void> retry({bool requestPermissions = true}) async {
-    state = const AsyncLoading();
-    state = await AsyncValue.guard(() => _run(requestPermissions));
+    if (state.isLoading) return;
+    state = const AsyncLoading<bool>().copyWithPrevious(state);
+    state = await AsyncValue.guard(() => _checkBluetooth(requestPermissions));
+  }
+}
+
+@Riverpod(keepAlive: true)
+class PhoneAlerts extends _$PhoneAlerts {
+  @override
+  Future<bool> build() async {
+    // Present permission prompts in order. Discovery can start as soon as
+    // Bluetooth is granted, even while the phone alert prompt is on screen.
+    await ref.read(appInitializerProvider.future);
+    return _checkNotifications(true);
+  }
+
+  Future<bool> _checkNotifications(bool request) async {
+    final checks = ref.read(readinessChecksProvider);
+    await checks.initializeNotifications();
+    return checks.notifications(request);
+  }
+
+  Future<void> retry({bool requestPermissions = true}) async {
+    if (state.isLoading) return;
+    state = const AsyncLoading<bool>().copyWithPrevious(state);
+    state = await AsyncValue.guard(
+      () => _checkNotifications(requestPermissions),
+    );
   }
 }
 

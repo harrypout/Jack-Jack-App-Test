@@ -17,6 +17,105 @@ class BLEService {
   dynamic data;
   StreamSubscription<List<int>>? _subscription;
   StreamController<int>? _controller;
+  Timer? _meterTimeout;
+  Timer? _meterRetry;
+  int _attempts = 0;
+  Future<void> Function()? _enableMeter;
+  bool get _meter => uuid.name == 'GET_SOUND_LEVEL';
+
+  // Only the selected device streams readings continuously. An idle meter on
+  // another device must never cause reconnects or interrupt its threshold data.
+  void watchMeter(Future<void> Function()? enable) {
+    if (!_meter) return;
+    _enableMeter = enable;
+    _attempts = 0;
+    _watchFreshness();
+  }
+
+  void _watchFreshness() {
+    _meterTimeout?.cancel();
+    if (_enableMeter != null &&
+        _controller?.hasListener == true &&
+        _meterRetry == null &&
+        _attempts < 3) {
+      _meterTimeout = Timer(const Duration(seconds: 5), _retryMeter);
+    }
+  }
+
+  // Rebind just this native characteristic, preserving the broadcast stream
+  // used by the gauge and the connection shared with threshold alerts.
+  void _retryMeter() {
+    final controller = _controller;
+    if (controller == null ||
+        !controller.hasListener ||
+        _meterRetry != null ||
+        _attempts >= 3) {
+      return;
+    }
+    _meterTimeout?.cancel();
+    _meterRetry = Timer(Duration(milliseconds: 500 << _attempts++), () async {
+      _meterRetry = null;
+      final previous = _subscription;
+      _subscription = null;
+      try {
+        await previous?.cancel();
+        if (!identical(controller, _controller) ||
+            !controller.hasListener ||
+            _subscription != null) {
+          return;
+        }
+        _listen(controller);
+        await _enableMeter?.call();
+      } catch (error, stack) {
+        if (identical(controller, _controller) && controller.hasListener) {
+          controller.addError(error, stack);
+          _retryMeter();
+        }
+      }
+    });
+  }
+
+  void _listen(StreamController<int> controller) {
+    final characteristic = qualifiedCharacteristic;
+    if (characteristic == null) return;
+    _subscription = _ble
+        .subscribeToCharacteristic(characteristic)
+        .listen(
+          (bytes) {
+            try {
+              final value = _decode(bytes);
+              if (_meter) {
+                _attempts = 0;
+                _meterRetry?.cancel();
+                _meterRetry = null;
+                _watchFreshness();
+              }
+              controller.add(value);
+            } catch (error, stack) {
+              controller.addError(error, stack);
+            }
+          },
+          onError: (Object error, StackTrace stack) {
+            controller.addError(error, stack);
+            if (_meter) _retryMeter();
+          },
+          onDone: () {
+            if (_meter) {
+              controller.addError(StateError('Meter subscription ended'));
+              _retryMeter();
+            } else {
+              unawaited(controller.close());
+            }
+          },
+        );
+    if (_meter) _watchFreshness();
+  }
+
+  void _cancelRetry() {
+    _meterRetry?.cancel();
+    _meterRetry = null;
+    _meterTimeout?.cancel();
+  }
 
   BLEService({
     required this.deviceId,
@@ -96,24 +195,9 @@ class BLEService {
       if (_controller != null) return;
       late StreamController<int> controller;
       controller = StreamController<int>.broadcast(
-        onListen: () {
-          _subscription = _ble
-              .subscribeToCharacteristic(characteristic)
-              .listen(
-                (bytes) {
-                  try {
-                    controller.add(_decode(bytes));
-                  } catch (error, stack) {
-                    controller.addError(error, stack);
-                  }
-                },
-                onError: controller.addError,
-                onDone: () {
-                  unawaited(controller.close());
-                },
-              );
-        },
+        onListen: () => _listen(controller),
         onCancel: () {
+          _cancelRetry();
           unawaited(_subscription?.cancel());
           _subscription = null;
         },
@@ -138,6 +222,8 @@ class BLEService {
 
   Future<void> dispose() async {
     qualifiedCharacteristic = null;
+    _enableMeter = null;
+    _cancelRetry();
     await _subscription?.cancel();
     _subscription = null;
     // Do not await close: a paused downstream listener may not drain until its

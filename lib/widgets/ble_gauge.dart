@@ -11,6 +11,7 @@ import 'package:syncfusion_flutter_gauges/gauges.dart';
 class BLEGauge extends StatefulWidget {
   final String? deviceId;
   final String selectedDevice;
+  final bool showName;
   final int? selectedValue;
   final Stream<int>? valueStream;
   final DateTime? lastAlertAt;
@@ -19,6 +20,7 @@ class BLEGauge extends StatefulWidget {
     super.key,
     required this.deviceId,
     required this.selectedDevice,
+    this.showName = true,
     this.valueStream,
     required this.selectedValue,
     this.lastAlertAt,
@@ -320,12 +322,13 @@ class _BLEGaugeState extends State<BLEGauge>
               ],
             ),
           ),
-          Text(
-            widget.selectedDevice,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: ThemeManager.rowLabel,
-          ),
+          if (widget.showName)
+            Text(
+              widget.selectedDevice,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: ThemeManager.rowLabel,
+            ),
           const SizedBox(height: 4),
           Text(
             status,

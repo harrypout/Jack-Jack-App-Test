@@ -21,6 +21,10 @@
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		E0052DB84CCC087530CB1C4C /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DF7BEECD84F728351EDB3AAE /* Pods_Runner.framework */; };
+		8D904E1007A3485CB0000101 /* jackjack_sound_threshold.wav in Resources */ = {isa = PBXBuildFile; fileRef = 8D904E1007A3485CB0000201 /* jackjack_sound_threshold.wav */; };
+		8D904E1007A3485CB0000102 /* jackjack_connected.wav in Resources */ = {isa = PBXBuildFile; fileRef = 8D904E1007A3485CB0000202 /* jackjack_connected.wav */; };
+		8D904E1007A3485CB0000103 /* jackjack_disconnected.wav in Resources */ = {isa = PBXBuildFile; fileRef = 8D904E1007A3485CB0000203 /* jackjack_disconnected.wav */; };
+		8D904E1007A3485CB0000104 /* jackjack_low_battery.wav in Resources */ = {isa = PBXBuildFile; fileRef = 8D904E1007A3485CB0000204 /* jackjack_low_battery.wav */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -75,6 +79,10 @@
 		DF7BEECD84F728351EDB3AAE /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		F04876F64F7BF2334FF99D9A /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		F240E71B2FB99682D8E38B78 /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
+		8D904E1007A3485CB0000201 /* jackjack_sound_threshold.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = jackjack_sound_threshold.wav; path = Runner/jackjack_sound_threshold.wav; sourceTree = "<group>"; };
+		8D904E1007A3485CB0000202 /* jackjack_connected.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = jackjack_connected.wav; path = Runner/jackjack_connected.wav; sourceTree = "<group>"; };
+		8D904E1007A3485CB0000203 /* jackjack_disconnected.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = jackjack_disconnected.wav; path = Runner/jackjack_disconnected.wav; sourceTree = "<group>"; };
+		8D904E1007A3485CB0000204 /* jackjack_low_battery.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = jackjack_low_battery.wav; path = Runner/jackjack_low_battery.wav; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -123,6 +131,10 @@
 				0D3479F52F3FB0BB0062B869 /* ping.mp3 */,
 				0D3479FA2F3FB0BB0062B869 /* stomachache_disconnected.wav */,
 				0D3479FB2F3FB0BB0062B869 /* itemize.wav */,
+				8D904E1007A3485CB0000201 /* jackjack_sound_threshold.wav */,
+				8D904E1007A3485CB0000202 /* jackjack_connected.wav */,
+				8D904E1007A3485CB0000203 /* jackjack_disconnected.wav */,
+				8D904E1007A3485CB0000204 /* jackjack_low_battery.wav */,
 				0D3479FD2F3FB0BB0062B869 /* missile_alert.wav */,
 				9740EEB11CF90186004384FC /* Flutter */,
 				97C146F01CF9000F007C117D /* Runner */,
@@ -279,6 +291,10 @@
 				0D3479F72F3FB0BB0062B869 /* ping.mp3 in Resources */,
 				0D3479F82F3FB0BB0062B869 /* stomachache_disconnected.wav in Resources */,
 				0D3479F92F3FB0BB0062B869 /* itemize.wav in Resources */,
+				8D904E1007A3485CB0000101 /* jackjack_sound_threshold.wav in Resources */,
+				8D904E1007A3485CB0000102 /* jackjack_connected.wav in Resources */,
+				8D904E1007A3485CB0000103 /* jackjack_disconnected.wav in Resources */,
+				8D904E1007A3485CB0000104 /* jackjack_low_battery.wav in Resources */,
 				0D3479FC2F3FB0BB0062B869 /* missile_alert.wav in Resources */,
 				97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */,
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
@@ -500,7 +516,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = iphoneos;
@@ -629,7 +645,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -680,7 +696,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 13.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = iphoneos;
