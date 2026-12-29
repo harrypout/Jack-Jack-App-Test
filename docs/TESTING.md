@@ -67,11 +67,22 @@ The full app analyzer still reports legacy notices in unused/deferred audio and 
 
 Use the requested TestFlight candidate to complete [DEVICE_ACCEPTANCE.md](DEVICE_ACCEPTANCE.md) before broader release sign-off. Confirm actual app version/build/signing, real BLE UUIDs, exact firmware hash, microphone and board. Test screen lock, overnight monitoring, interruptions, range loss/return, Bluetooth toggles, app resume, two devices and notification settings. Record system termination and user force-quit separately.
 
-Apple acknowledged delivery of 1.0.2 (7) on 4 December. Harry reports that the older Jack Jack is recognised. Record the exact build and retest the newer unit for discovery, connection and alerts.
+Apple marked 1.0.2 (8) ready for internal testing on 24 December 2026. Harry reports that the older Jack Jack is recognised. Record the exact build and retest the newer unit for discovery, connection and alerts.
 
-## Android readiness
+## Android test builds
 
-The workflow compiles a debug APK with synthetic BLE identifiers. For phone testing, build a local APK with the verified device identifiers. The Gradle release configuration currently uses debug signing. Check ownership of the existing Android app and its upload key before configuring a distribution build. Keep credentials and keystores out of source control.
+The normal build remains **Jack Jack** (`com.jackjack`). GitHub Actions builds it in debug mode with synthetic BLE identifiers. The **Jack Jack Test** APK (`com.jackjack.trial`) can be installed alongside an older build and keeps its own settings and saved devices.
+
+The 29 December 2026 test APK used the shared 1.0.2 (8) code from `9de1188` with two local packaging changes, the application ID and launcher label. The `jackJackTrial` Gradle property now applies both together. From the project root with Java 17, the Android SDK and the real local `.env` in place, run the following in a POSIX shell.
+
+```sh
+test -s .env && ! cmp -s .env test/fixtures/ble.env &&
+  flutter pub get --enforce-lockfile &&
+  dart run build_runner build --delete-conflicting-outputs &&
+  ORG_GRADLE_PROJECT_jackJackTrial=true flutter build apk --release --no-pub
+```
+
+Check the ID, name and signature of `build/app/outputs/flutter-apk/app-release.apk` before distributing privately. The release build type currently uses the local Android debug key. Keep the same key for updates to the test copy. Keep APKs, signing keys and device identifiers out of Git. Google Play signing and physical Android tests are pending.
 
 On a Pixel and a Samsung device, test Nearby Devices, notification permission and older Android location permission where applicable. Check the connected-device service, notification channel sound and vibration, background and foreground transitions, battery saver, overnight screen lock, range loss and return, renamed devices and two-device selection. Verify that tapping an alert opens the right room from a cold start and with the app running. A routine foreground transition should be quiet. A real loss should alert once and a genuine recovery should alert once.
 

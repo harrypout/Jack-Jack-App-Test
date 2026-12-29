@@ -1,12 +1,12 @@
 # TestFlight upload walkthrough
 
-Apple acknowledged delivery of **1.0.2 (7)** on 4 December 2026. **1.0.2 (8)** is the monitoring and Home update. Confirm processing and tester access in App Store Connect before marking any new build available.
+Apple marked **1.0.2 (8)** from `9de1188` ready for internal testing on 24 December 2026. Transporter delivered the signed IPA. Apple flagged the upcoming iOS 27 SDK requirement (ITMS-90725). Use a new build number for the next upload.
 
 ## Current candidate
 
 - Working folder: `/Users/Harry/Projects/jackjack`.
 - GitHub repository: `harrypout/Jack-Jack-App-Test`.
-- Branch: `codex/ios-discovery-settings`.
+- Build 8 source branch: `codex/ios-discovery-settings`.
 - Flutter: **3.41.4**; retain `pubspec.lock`, `ios/Podfile.lock`, `Gemfile.lock` and the existing BLE/SwiftProtobuf pins. Use Ruby 3.4.4 with the pinned CocoaPods/JSON tools through Bundler.
 - Run the full [validation gate](TESTING.md) on the exact source for the next archive. For the Xcode 27 check, run **Validate Jack Jack** with the `xcode-27` runner option.
 - The local `.env` contains real BLE identifiers. All six active service/characteristic pairs match both supplied August firmware source variants. It is ignored by Git.

@@ -5,6 +5,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Keep the standard build unchanged unless the side-by-side test app is requested.
+val jackJackTrial = providers.gradleProperty("jackJackTrial").orElse("false").get().toBooleanStrict()
+
 android {
     namespace = "com.jackjack"
     compileSdk = flutter.compileSdkVersion
@@ -21,8 +24,11 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.jackjack"
+        if (jackJackTrial) {
+            applicationIdSuffix = ".trial"
+        }
+        manifestPlaceholders["jackJackLabel"] = if (jackJackTrial) "Jack Jack Test" else "Jack Jack"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
