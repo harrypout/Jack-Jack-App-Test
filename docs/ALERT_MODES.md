@@ -1,6 +1,6 @@
 # Phone notifications
 
-Settings has separate switches for sound threshold, device connected, device disconnected and low battery. Each starts on and has a fixed, bundled sound. Sound threshold uses a bright double tone, connection a soft rising chime, disconnection a falling chime and low battery a low tone. Turning off a notification type or a device's Alerts switch mutes phone presentation. Sound events and battery warnings still appear in history.
+Settings has separate switches for sound threshold, device connected, device disconnected and low battery. Each starts on and has a fixed, bundled sound. Each sound threshold notification plays two rising three-tone patterns (2.1 seconds total). Each disconnection notification plays two falling two-tone patterns (2.22 seconds total). These patterns are part of the sound file and play even when **Repeat sound alerts** is off. Connection uses a soft rising chime and low battery uses a low tone. Turning off a notification type or a device's Alerts switch mutes phone presentation. Sound events and battery warnings still appear in history.
 
 Turn off Silent Mode and check notification volume to hear alerts. The phone's notification permission and Focus settings also apply. On iOS, Apple-issued Critical Alerts entitlements and user authorization are required to play a notification sound through Silent Mode. [Apple's Critical Alerts documentation](https://developer.apple.com/documentation/usernotifications/unauthorizationoptions/criticalalert)
 
