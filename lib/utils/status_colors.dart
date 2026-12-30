@@ -45,6 +45,15 @@ Color batteryValueColor(int? pct) {
 /// stable across list reorders and app restarts. String.hashCode is
 /// deliberately avoided — Dart does not guarantee it stable across runs.
 enum DeviceTone {
+  disconnected(
+    tintBg: ColorManager.slate05,
+    iconColor: ColorManager.slate80,
+    gradient: LinearGradient(
+      begin: Alignment(-0.5, -0.87),
+      end: Alignment(0.5, 0.87),
+      colors: [ColorManager.slate20, ColorManager.slate60],
+    ),
+  ),
   sage(
     tintBg: ColorManager.sageTint10,
     iconColor: ColorManager.sage,
@@ -82,9 +91,19 @@ enum DeviceTone {
   final Color tintBg;
   final Color iconColor;
   final LinearGradient gradient;
+
+  Color get nameColor =>
+      this == DeviceTone.disconnected
+          ? ColorManager.slate80
+          : ColorManager.slate;
 }
 
-DeviceTone deviceTone({required String id, required bool isPrimary}) {
+DeviceTone deviceTone({
+  required String id,
+  required bool isPrimary,
+  bool isConnected = true,
+}) {
+  if (!isConnected) return DeviceTone.disconnected;
   if (isPrimary) return DeviceTone.sage;
   final sum = id.codeUnits.fold(0, (a, b) => a + b);
   return sum.isEven ? DeviceTone.coral : DeviceTone.yellow;

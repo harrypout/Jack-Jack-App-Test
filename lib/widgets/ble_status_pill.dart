@@ -3,6 +3,7 @@ import 'package:jackjack/utils/theme_manager.dart';
 import 'package:flutter/material.dart';
 
 enum PillTone {
+  slate(background: ColorManager.slate10, foreground: ColorManager.slate),
   sage(background: ColorManager.sageTint10, foreground: ColorManager.sage),
   coral(
     background: ColorManager.coralTint10,

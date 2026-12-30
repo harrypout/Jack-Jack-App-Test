@@ -44,6 +44,7 @@ class SelectedDeviceHomeWidget extends ConsumerWidget {
     if (selected == null) return const SizedBox.shrink();
     final id = selected.device.id;
     final connected = ref.watch(connectedStatusProvider(id));
+    final tone = deviceTone(id: id, isPrimary: true, isConnected: connected);
     final threshold = ref.watch(deviceThresholdProvider(id));
     final name = displayDeviceName(
       ref.watch(deviceNamesProvider)[id] ?? selected.device.name,
@@ -105,15 +106,14 @@ class SelectedDeviceHomeWidget extends ConsumerWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    BLEDeviceShape(
-                      size: 22,
-                      tone: deviceTone(id: id, isPrimary: true),
-                    ),
+                    BLEDeviceShape(size: 22, tone: tone),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         name,
-                        style: ThemeManager.displaySub,
+                        style: ThemeManager.displaySub.copyWith(
+                          color: tone.nameColor,
+                        ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -229,27 +229,26 @@ class _DevicePicker extends ConsumerWidget {
             padding: const EdgeInsets.all(12),
             child: Text('Choose a device', style: ThemeManager.displaySub),
           ),
-          for (final entry in devices.entries)
-            ListTile(
-              key: ValueKey('pick-${entry.key}'),
-              leading: BLEDeviceShape(
-                size: 30,
-                tone: deviceTone(
-                  id: entry.key,
-                  isPrimary: entry.key == selected,
-                ),
-              ),
+          ...devices.entries.map((entry) {
+            final id = entry.key;
+            final connected = ref.watch(connectedStatusProvider(id));
+            final tone = deviceTone(
+              id: id,
+              isPrimary: id == selected,
+              isConnected: connected,
+            );
+            return ListTile(
+              key: ValueKey('pick-$id'),
+              leading: BLEDeviceShape(size: 30, tone: tone),
               title: Text(
-                displayDeviceName(names[entry.key] ?? entry.value.device.name),
+                displayDeviceName(names[id] ?? entry.value.device.name),
+                style: TextStyle(color: tone.nameColor),
               ),
-              subtitle: Text(
-                ref.watch(connectedStatusProvider(entry.key))
-                    ? 'Connected'
-                    : 'Disconnected',
-              ),
-              trailing: entry.key == selected ? const Icon(Icons.check) : null,
-              onTap: () => Navigator.pop(context, entry.key),
-            ),
+              subtitle: Text(connected ? 'Connected' : 'Disconnected'),
+              trailing: id == selected ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(context, id),
+            );
+          }),
         ],
       ),
     );
