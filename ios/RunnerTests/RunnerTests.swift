@@ -7,14 +7,20 @@ import flutter_local_notifications
 
 class RunnerTests: XCTestCase {
   func testFixedNotificationSoundsAreBundled() throws {
-    for name in [
-      "jackjack_sound_threshold", "jackjack_connected",
-      "jackjack_disconnected", "jackjack_low_battery",
-    ] {
-      let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "wav"))
+    // The noise and disconnection sounds each play two patterns per notification.
+    let expectedDurations = [
+      ("jackjack_sound_threshold", 2.10),
+      ("jackjack_connected", 0.285),
+      ("jackjack_disconnected", 2.22),
+      ("jackjack_low_battery", 0.26),
+    ]
+    for (name, expected) in expectedDurations {
+      let url = try XCTUnwrap(
+        Bundle.main.url(forResource: name, withExtension: "wav"), "Missing \(name).wav"
+      )
       let file = try AVAudioFile(forReading: url)
-      XCTAssertGreaterThan(file.length, 0)
-      XCTAssertLessThan(Double(file.length) / file.fileFormat.sampleRate, 1)
+      let seconds = Double(file.length) / file.fileFormat.sampleRate
+      XCTAssertEqual(seconds, expected, accuracy: 0.01, "Unexpected duration for \(name).wav")
     }
   }
 

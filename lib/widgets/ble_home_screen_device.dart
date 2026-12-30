@@ -3,7 +3,6 @@ import 'package:jackjack/providers/alert_status_provider.dart';
 import 'package:jackjack/models/ble_device.dart';
 import 'package:jackjack/providers/connected_status_provider.dart';
 import 'package:jackjack/providers/device_threshold_provider.dart';
-import 'package:jackjack/providers/loading_provider.dart';
 import 'package:jackjack/providers/selected_device_provider.dart';
 import 'package:jackjack/providers/connected_devices_provider.dart';
 import 'package:jackjack/screens/pairing/widgets/device_info_bottom_sheet.dart';
@@ -18,7 +17,6 @@ import 'package:jackjack/widgets/ble_status_pill.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jackjack/widgets/ble_toggle_row.dart';
-import 'package:skeletonizer/skeletonizer.dart';
 
 import '../main.dart';
 import 'package:jackjack/utils/toast_manager.dart';
@@ -52,214 +50,197 @@ class _HomeScreenDeviceState extends ConsumerState<HomeScreenDevice> {
 
   @override
   Widget build(BuildContext context) {
-    final threshold = ref.watch(
-      deviceThresholdProvider(widget.device.device.id),
-    );
-    final isLoading = ref.watch(loadingProvider(widget.device.device.id));
-    final isConnected = ref.watch(
-      connectedStatusProvider(widget.device.device.id),
-    );
+    final id = widget.device.device.id;
+    final threshold = ref.watch(deviceThresholdProvider(id));
+    final isConnected = ref.watch(connectedStatusProvider(id));
+    final reconnecting =
+        !isConnected && ref.watch(connectionDesiredProvider(id));
     final battery = isConnected ? widget.device.getBattery.data : null;
-    final deviceNames = ref.watch(deviceNamesProvider);
     final displayName = displayDeviceName(
-      deviceNames[widget.device.device.id] ?? widget.device.device.name,
+      ref.watch(deviceNamesProvider)[id] ?? widget.device.device.name,
+    );
+    final tone = deviceTone(
+      id: id,
+      isPrimary: widget.isSelected,
+      isConnected: isConnected,
     );
 
-    return Skeletonizer(
-      enabled: isLoading,
-      child: ExpansionTile(
-        leading: BLEDeviceShape(
-          size: 34,
-          tone: deviceTone(
-            id: widget.device.device.id,
-            isPrimary: widget.isSelected,
-          ),
-        ),
-        title: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          children: [
-            Text(
-              displayName,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: ThemeManager.rowLabel,
-            ),
-            if (widget.isSelected)
-              const BLEStatusPill(
-                "Current",
-                tone: PillTone.coral,
-                leadingDot: true,
-              ),
-          ],
-        ),
-        subtitle: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          runSpacing: 4,
-          spacing: 6,
-          children: [
-            Text(
-              battery is int ? 'Battery est. $battery%' : 'Battery unknown',
-              style: TextStyle(
-                fontWeight: FontWeight.w400,
-                fontSize: 11,
-                color: batteryValueColor(battery is int ? battery : null),
-              ),
-            ),
-            BLEPill(),
-            Text(
-              isConnected ? "Connected" : "Disconnected",
-              style: ThemeManager.meta,
-            ),
-            BLEPill(),
-            Text(
-              threshold == null ? 'Threshold unknown' : '$threshold dB',
-              style: ThemeManager.meta,
-            ),
-          ],
-        ),
-        // Default trailing chevron (styled slate) keeps the built-in
-        // expand/collapse rotation affordance.
-        iconColor: ColorManager.slate60,
-        collapsedIconColor: ColorManager.slate60,
-        backgroundColor: ColorManager.white,
-        collapsedBackgroundColor: ColorManager.white,
-        shape: RoundedRectangleBorder(
-          side: BorderSide(width: 1, color: ColorManager.containerBorder),
-          borderRadius: ThemeManager.brLg,
-        ),
-        collapsedShape: RoundedRectangleBorder(
-          side: BorderSide(width: 1, color: ColorManager.containerBorder),
-          borderRadius: ThemeManager.brLg,
-        ),
-        childrenPadding: EdgeInsets.all(16),
-        expandedCrossAxisAlignment: CrossAxisAlignment.start,
-        expandedAlignment: Alignment.topLeft,
+    // A Bluetooth retry should never obscure the saved name or block controls.
+    return ExpansionTile(
+      leading: BLEDeviceShape(size: 34, tone: tone),
+      title: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
         children: [
-          TextButton(
-            onPressed:
-                () => BLEBottomSheet.openSheet(
-                  context,
-                  PairedInfoBottomSheet(device: widget.device.device),
-                  isScrollControlled: true,
-                ),
-            child: const Text('Manage device'),
+          Text(
+            displayName,
+            maxLines: isConnected ? 2 : null,
+            overflow:
+                isConnected ? TextOverflow.ellipsis : TextOverflow.visible,
+            style: ThemeManager.rowLabel.copyWith(color: tone.nameColor),
           ),
-          BleToggleRow(
-            "Connect",
-            value:
-                isConnected ||
-                ref.watch(connectionDesiredProvider(widget.device.device.id)),
-            onChanged: (value) async {
-              debugPrint("onToggle: $value");
-              final connected = await ref
-                  .read(connectedDevicesProvider.notifier)
-                  .connect(widget.device.device, shouldConnect: value);
-              if (mounted && value && connected) {
-                ref
-                    .read(selectedDeviceProvider.notifier)
-                    .setSelectedDevice(widget.device.device.id);
-              }
-              debugPrint("onToggle: $value");
-            },
-          ),
-          if (isConnected)
-            TextButton(
-              onPressed:
-                  widget.isSelected
-                      ? null
-                      : () => ref
-                          .read(selectedDeviceProvider.notifier)
-                          .setSelectedDevice(widget.device.device.id),
-              child: Text(
-                widget.isSelected ? 'Current device' : 'Show on meter',
-              ),
-            ),
-          if (ref.watch(connectionErrorProvider(widget.device.device.id)) !=
-              null)
-            const Text('Connection interrupted. Reconnecting when available.'),
-          BleToggleRow(
-            "Alerts",
-            value: sound || vibration,
-            onChanged: (value) {
-              setState(() {
-                sound = value;
-                vibration = value;
-              });
-              prefs.setBool("${widget.device.device.id}s", value);
-              prefs.setBool("${widget.device.device.id}v", value);
-              ref.invalidate(alertStatusProvider(widget.device.device.id));
-            },
-          ),
-          if (isConnected &&
-              !(threshold == null || ((threshold < 30 || threshold > 120))))
-            Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        "Set Sound Threshold ",
-                        textAlign: TextAlign.left,
-                        style: const TextStyle(
-                          color: ColorManager.secondaryText,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      "${threshold.toInt()} dB",
-                      style: TextStyle(
-                        fontWeight: FontWeight.w400,
-                        fontSize: 14,
-                        color: ColorManager.tertiaryText,
-                      ),
-                    ),
-                  ],
-                ),
-                Slider(
-                  value: threshold.toDouble(),
-                  max: 120,
-                  min: 30,
-                  activeColor: ColorManager.accent,
-                  onChanged: (val) {
-                    ref
-                        .read(
-                          deviceThresholdProvider(
-                            widget.device.device.id,
-                          ).notifier,
-                        )
-                        .change(val.toInt());
-                  },
-                  onChangeEnd: (value) async {
-                    try {
-                      await ref
-                          .read(
-                            deviceThresholdProvider(
-                              widget.device.device.id,
-                            ).notifier,
-                          )
-                          .saveToDevice(widget.device.device.id, value.toInt());
-                      if (!mounted) return;
-                      final confirmed = ref.read(
-                        deviceThresholdProvider(widget.device.device.id),
-                      );
-                      if (confirmed != value.toInt()) {
-                        ToastManager.show('Device confirmed $confirmed dB');
-                      }
-                    } catch (_) {
-                      ToastManager.show(
-                        'Threshold could not be saved. Last confirmed value restored.',
-                      );
-                    }
-                  },
-                ),
-              ],
+          if (widget.isSelected)
+            BLEStatusPill(
+              isConnected ? 'Current' : 'Selected',
+              tone: isConnected ? PillTone.coral : PillTone.slate,
+              leadingDot: isConnected,
             ),
         ],
       ),
+      subtitle:
+          !isConnected
+              ? Text(
+                reconnecting ? 'Disconnected · Retrying' : 'Disconnected',
+                style: ThemeManager.meta.copyWith(color: ColorManager.slate90),
+              )
+              : Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                runSpacing: 4,
+                spacing: 6,
+                children: [
+                  Text(
+                    battery is int
+                        ? 'Battery est. $battery%'
+                        : 'Battery unknown',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w400,
+                      fontSize: 11,
+                      color: batteryValueColor(battery is int ? battery : null),
+                    ),
+                  ),
+                  const BLEPill(),
+                  const Text('Connected', style: ThemeManager.meta),
+                  const BLEPill(),
+                  Text(
+                    threshold == null ? 'Threshold unknown' : '$threshold dB',
+                    style: ThemeManager.meta,
+                  ),
+                ],
+              ),
+      // Default trailing chevron (styled slate) keeps the built-in
+      // expand/collapse rotation affordance.
+      iconColor: ColorManager.slate60,
+      collapsedIconColor: ColorManager.slate60,
+      backgroundColor: ColorManager.white,
+      collapsedBackgroundColor: isConnected ? ColorManager.white : tone.tintBg,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(width: 1, color: ColorManager.containerBorder),
+        borderRadius: ThemeManager.brLg,
+      ),
+      collapsedShape: RoundedRectangleBorder(
+        side: BorderSide(width: 1, color: ColorManager.containerBorder),
+        borderRadius: ThemeManager.brLg,
+      ),
+      childrenPadding: EdgeInsets.all(16),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      expandedAlignment: Alignment.topLeft,
+      children: [
+        TextButton(
+          onPressed:
+              () => BLEBottomSheet.openSheet(
+                context,
+                PairedInfoBottomSheet(device: widget.device.device),
+                isScrollControlled: true,
+              ),
+          child: const Text('Manage device'),
+        ),
+        BleToggleRow(
+          "Connect",
+          value: isConnected || reconnecting,
+          onChanged: (value) async {
+            debugPrint("onToggle: $value");
+            final connected = await ref
+                .read(connectedDevicesProvider.notifier)
+                .connect(widget.device.device, shouldConnect: value);
+            if (mounted && value && connected) {
+              ref.read(selectedDeviceProvider.notifier).setSelectedDevice(id);
+            }
+            debugPrint("onToggle: $value");
+          },
+        ),
+        if (isConnected)
+          TextButton(
+            onPressed:
+                widget.isSelected
+                    ? null
+                    : () => ref
+                        .read(selectedDeviceProvider.notifier)
+                        .setSelectedDevice(id),
+            child: Text(widget.isSelected ? 'Current device' : 'Show on meter'),
+          ),
+        if (reconnecting && ref.watch(connectionErrorProvider(id)) != null)
+          const Text('Connection interrupted. Reconnecting when available.'),
+        BleToggleRow(
+          "Alerts",
+          value: sound || vibration,
+          onChanged: (value) {
+            setState(() {
+              sound = value;
+              vibration = value;
+            });
+            prefs.setBool("${id}s", value);
+            prefs.setBool("${id}v", value);
+            ref.invalidate(alertStatusProvider(id));
+          },
+        ),
+        if (isConnected &&
+            !(threshold == null || ((threshold < 30 || threshold > 120))))
+          Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Text(
+                      "Set Sound Threshold ",
+                      textAlign: TextAlign.left,
+                      style: const TextStyle(
+                        color: ColorManager.secondaryText,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    "${threshold.toInt()} dB",
+                    style: TextStyle(
+                      fontWeight: FontWeight.w400,
+                      fontSize: 14,
+                      color: ColorManager.tertiaryText,
+                    ),
+                  ),
+                ],
+              ),
+              Slider(
+                value: threshold.toDouble(),
+                max: 120,
+                min: 30,
+                activeColor: ColorManager.accent,
+                onChanged: (val) {
+                  ref
+                      .read(deviceThresholdProvider(id).notifier)
+                      .change(val.toInt());
+                },
+                onChangeEnd: (value) async {
+                  try {
+                    await ref
+                        .read(deviceThresholdProvider(id).notifier)
+                        .saveToDevice(id, value.toInt());
+                    if (!mounted) return;
+                    final confirmed = ref.read(deviceThresholdProvider(id));
+                    if (confirmed != value.toInt()) {
+                      ToastManager.show('Device confirmed $confirmed dB');
+                    }
+                  } catch (_) {
+                    ToastManager.show(
+                      'Threshold could not be saved. Last confirmed value restored.',
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+      ],
     );
   }
 }

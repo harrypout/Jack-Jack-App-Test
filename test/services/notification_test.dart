@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -12,6 +13,20 @@ void main() {
   final harness = AppTestHarness()..install();
   Future<void> alert(String device) => NotificationManager.instance
       .showThresholdAlert(deviceId: device, deviceName: device);
+
+  test('Android uses the same alert audio as the iOS bundle', () {
+    for (final kind in AlertKind.values) {
+      final name = '${kind.soundName}.wav';
+      final ios = File('ios/Runner/$name').readAsBytesSync();
+      final android =
+          File('android/app/src/main/res/raw/$name').readAsBytesSync();
+      expect(
+        listEquals(ios, android),
+        isTrue,
+        reason: 'Audio mismatch for $name',
+      );
+    }
+  });
 
   test(
     'test alerts use the normal channel without adding history or a cooldown',
