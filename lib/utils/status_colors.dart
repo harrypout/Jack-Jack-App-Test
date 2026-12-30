@@ -94,7 +94,7 @@ enum DeviceTone {
 
   Color get nameColor =>
       this == DeviceTone.disconnected
-          ? ColorManager.slate80
+          ? ColorManager.slate90
           : ColorManager.slate;
 }
 

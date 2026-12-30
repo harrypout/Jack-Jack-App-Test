@@ -269,7 +269,7 @@ void main() {
       await tester.ensureVisible(card);
       await tester.pumpAndSettle();
       expect(name.hitTestable(), findsOneWidget);
-      expect(tester.widget<Text>(name).style!.color, ColorManager.slate80);
+      expect(tester.widget<Text>(name).style!.color, ColorManager.slate90);
       expect(find.text('Disconnected'), findsOneWidget);
       await capture(tester, 'home-disconnected');
 
@@ -277,8 +277,8 @@ void main() {
       container.read(connectionDesiredProvider(deviceB).notifier).state = true;
       container.read(loadingProvider(deviceB).notifier).toggle(true);
       await tester.pump();
-      expect(find.text('Disconnected · Reconnecting…'), findsOneWidget);
-      expect(tester.widget<Text>(name).style!.color, ColorManager.slate80);
+      expect(find.text('Disconnected · Retrying'), findsOneWidget);
+      expect(tester.widget<Text>(name).style!.color, ColorManager.slate90);
       await tap(tester, name);
       await tap(tester, find.text('Manage device'));
       expect(find.text('Rename'), findsOneWidget);
@@ -290,8 +290,53 @@ void main() {
       tracker.markConnected(deviceB);
       await tester.pumpAndSettle();
       expect(tester.widget<Text>(name).style!.color, connectedColor);
-      expect(find.textContaining('Reconnecting'), findsNothing);
+      expect(find.textContaining('Retrying'), findsNothing);
       expect(find.text('Show on meter'), findsOneWidget);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'A selected disconnected device keeps its full saved name at large text sizes',
+    (tester) async {
+      final container = await home(
+        tester,
+        size: const Size(320, 568),
+        scale: 2,
+      );
+      const label = 'The nursery beside the kitchen';
+      await container
+          .read(deviceNamesProvider.notifier)
+          .setDeviceName(deviceA, label);
+      container
+          .read(connectedDevicesTrackerProvider.notifier)
+          .markDisconnected(deviceA);
+      container.read(connectionDesiredProvider(deviceA).notifier).state = true;
+      await tester.pumpAndSettle();
+
+      await tap(tester, find.byKey(const ValueKey('choose-device')));
+      final choice = find.byKey(const ValueKey('pick-$deviceA'));
+      expect(
+        find.descendant(of: choice, matching: find.text('Disconnected')),
+        findsOneWidget,
+      );
+      await tap(tester, choice);
+      final name = find.descendant(
+        of: find.byKey(const ValueKey(deviceA)),
+        matching: find.text(label),
+      );
+      await tester.ensureVisible(name);
+      await tester.pumpAndSettle();
+      expect(
+        tester.renderObject<RenderParagraph>(name).didExceedMaxLines,
+        isFalse,
+      );
+      expect(find.text('Selected'), findsOneWidget);
+      await capture(tester, 'home-reconnecting-large');
+      await tap(tester, name);
+      await tap(tester, find.text('Manage device'));
+      expect(find.text('Rename'), findsOneWidget);
+      expect(find.text('Forget device'), findsOneWidget);
       await finish(tester);
     },
   );

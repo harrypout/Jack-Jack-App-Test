@@ -90,7 +90,7 @@ class _HomeScreenDeviceState extends ConsumerState<HomeScreenDevice> {
       subtitle:
           !isConnected
               ? Text(
-                reconnecting ? 'Disconnected · Reconnecting…' : 'Disconnected',
+                reconnecting ? 'Disconnected · Retrying' : 'Disconnected',
                 style: ThemeManager.meta.copyWith(color: ColorManager.slate90),
               )
               : Wrap(
