@@ -1,18 +1,36 @@
 # TestFlight upload walkthrough
 
-Apple marked **1.0.2 (8)** from `9de1188` ready for internal testing on 24 December 2026. Transporter delivered the signed IPA. Apple flagged the upcoming iOS 27 SDK requirement (ITMS-90725). Use a new build number for the next upload.
+Apple marked **1.0.2 (9)** from `7758f5d` ready for internal testing on 30 December 2026. The Mac archive used a build number override. Transporter delivered the signed IPA. Apple flagged the upcoming iOS 27 SDK requirement (ITMS-90725). Check Apple’s history before the next upload.
 
 ## Current candidate
 
 - Working folder: `/Users/Harry/Projects/jackjack`.
 - GitHub repository: `harrypout/Jack-Jack-App-Test`.
-- Build 8 source branch: `codex/ios-discovery-settings`.
+- Build 9 source: `main` at `7758f5d`.
 - Flutter: **3.41.4**; retain `pubspec.lock`, `ios/Podfile.lock`, `Gemfile.lock` and the existing BLE/SwiftProtobuf pins. Use Ruby 3.4.4 with the pinned CocoaPods/JSON tools through Bundler.
 - Run the full [validation gate](TESTING.md) on the exact source for the next archive. For the Xcode 27 check, run **Validate Jack Jack** with the `xcode-27` runner option.
 - The local `.env` contains real BLE identifiers. All six active service/characteristic pairs match both supplied August firmware source variants. It is ignored by Git.
 - Current source version is **1.0.2+8**. Target **iOS 15 or later** with `UIScene`.
 - Harry confirmed the app identity is **`com.jackjack`**. The build 6 archive prepared on 22 September uses that identifier and **Jack Jack Pty Ltd / L9MCWXCMY7**. Preserve this identity for the next build.
 - The older Jack Jack is recognised by the app. Record its build and verify connection and alerts, then retry the newer unit with the same phone and app build.
+
+## Xcode Cloud
+
+The [post-clone script](../ios/ci_scripts/ci_post_clone.sh) prepares a fresh checkout before Xcode reads the workspace. It installs the pinned Flutter SDK when absent, generates Dart and Flutter build files, installs the locked pods with Bundler and checks the four Release file lists. Signing and distribution stay under Apple’s workflow settings.
+
+1. In App Store Connect, select **Jack Jack** with bundle ID `com.jackjack`. Verify that the workflow belongs to this app. The older JackJackTest entry is a separate product.
+2. Select the **Runner** scheme in **ios/Runner.xcworkspace**. Set a branch change on `main` to run **Archive – iOS**. Use the existing distribution policy. Use a unique next build number above all prior uploads for the version. Xcode Cloud supplies `CI_BUILD_NUMBER` to Flutter.
+3. In the trusted archive workflow’s Environment settings, add **JACKJACK_BLE_ENV** and select **Secret**. Use the real local `.env` from the working device build. Supply one line of space-separated `NAME=UUID` pairs. On the build Mac, run the following in the app root and paste the result from the clipboard into the secret field. Keep the value out of Git, logs and pull-request workflows.
+
+   ```sh
+   tr '\n' ' ' < .env | pbcopy
+   ```
+
+4. Check that the next cloud run completes the post-clone step and archives the correct bundle and build number. Verify the signed build with a real Jack Jack before broader distribution. A successful GitHub build covers the simulator path only.
+
+The hook creates an owner-only `.env` in a fresh checkout. An archive stops early if the product is wrong, the variable is absent or malformed, or a test identifier appears. Test and analysis jobs use the synthetic fixture. Run `python3 -B tool/test_cloud_ble.py` to check this separation locally.
+
+See [Flutter’s Xcode Cloud setup](https://docs.flutter.dev/deployment/cd#xcode-cloud) and [Apple’s workflow variables](https://developer.apple.com/documentation/xcode/environment-variable-reference).
 
 ## 1. Confirm the existing Apple app
 
