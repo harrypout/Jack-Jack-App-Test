@@ -1,6 +1,6 @@
 # Jack Jack working handoff
 
-Work in `/Users/Harry/Projects/jackjack`. Both **1.0.2 (8)** test builds use the app code from `9de1188`.
+Work in `/Users/Harry/Projects/jackjack`. Apple marked iOS **1.0.2 (9)** from `7758f5d` ready for internal testing on 30 December 2026. It includes the revised noise and disconnection sounds and readable disconnected devices on Home.
 
 Apple marked build 8 ready for internal TestFlight testing on 24 December 2026. The Android test APK was built on 29 December with a separate name and application ID. See [Android test builds](docs/TESTING.md#android-test-builds) to reproduce that setup. Physical testing is pending.
 
@@ -14,7 +14,7 @@ Harry reports that the app recognises his older Jack Jack. The newer unit needs 
 - Retain Dart, CocoaPods and Ruby (`Gemfile.lock`) dependency locks. Use Ruby 3.4.4, `bundle install`, and `bundle exec` for CocoaPods and Flutter iOS build commands. CocoaPods 1.16.2 and JSON 2.9.1 match the native lockfile checksums.
 - Keep `flutter_reactive_ble: 5.4.0`, `reactive_ble_mobile: 5.4.0` and `SwiftProtobuf: 1.29.0` pinned. The historical native compatibility problem is documented in `pubspec.yaml` and `ios/Podfile`.
 - Keep the real `.env` out of Git. Use it for device builds on both platforms. The synthetic identifiers in the test fixture are for automated checks.
-- Build **1.0.2+8** has been delivered. Check App Store Connect and increment the build number before the next upload. The existing app uses **`com.jackjack`** under **Jack Jack Pty Ltd / L9MCWXCMY7**. See the [TestFlight walkthrough](docs/TESTFLIGHT.md).
+- iOS build 9 used a local override of the shared `1.0.2+8` source version. Check App Store Connect for the next available build number. The existing app uses **`com.jackjack`** under **Jack Jack Pty Ltd / L9MCWXCMY7**. See the [Xcode Cloud setup](docs/TESTFLIGHT.md#xcode-cloud) before enabling a new archive workflow.
 - The next build targets iOS 15 and uses `UIScene`. The [test guide](docs/TESTING.md) covers local validation and the Xcode 27 workflow option.
 
 ## Agreed scope

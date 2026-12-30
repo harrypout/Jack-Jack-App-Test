@@ -57,9 +57,6 @@ jobs:
           flutter-version-file: .fvmrc
           channel: stable
           cache: true
-      - run: cp test/fixtures/ble.env .env
-      - run: flutter pub get --enforce-lockfile
-      - run: dart run build_runner build --delete-conflicting-outputs
       - name: Record Xcode and iOS SDK versions
         run: |
           xcodebuild -version
@@ -69,9 +66,13 @@ jobs:
         with:
           ruby-version: '3.4.4'
           bundler-cache: true
-      - name: Preserve pinned native dependencies
-        working-directory: ios
-        run: bundle exec pod install --deployment
+      - name: Test Xcode Cloud archive safeguards
+        run: python3 -B tool/test_cloud_ble.py
+      - name: Prepare a clean iOS checkout using the Xcode Cloud hook
+        env:
+          CI_PRIMARY_REPOSITORY_PATH: ${{ github.workspace }}
+          CI_XCODEBUILD_ACTION: build-for-testing
+        run: ios/ci_scripts/ci_post_clone.sh
       - name: Compile iOS without signing or distribution
         run: bundle exec flutter build ios --simulator --debug --no-pub
       - name: Verify iOS scene launch and the native notification plugin
